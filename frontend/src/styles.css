@@ -613,8 +613,7 @@ button.big { min-height: 48px; padding: 0 22px; font-size: 15px; border-radius: 
   width: 100%; max-width: 1200px; margin: 0 auto; padding: 4vh 40px 32px; align-items: start; animation: rise 0.45s var(--ease);
 }
 .tour-copy { position: sticky; top: 0; padding-top: 3vh; }
-.tour-kicker { margin: 0; color: var(--muted); font-size: 12px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; font-variant-numeric: tabular-nums; }
-.tour-copy h1 { margin: 14px 0 18px; font: 700 clamp(40px, 5vw, 66px)/1.0 var(--display); letter-spacing: -0.035em; outline: none; }
+.tour-copy h1 { margin: 0 0 18px; font: 700 clamp(40px, 5vw, 66px)/1.0 var(--display); letter-spacing: -0.035em; outline: none; }
 .tour-lead { margin: 0; max-width: 34ch; color: #c7c7cc; font-size: 17px; line-height: 1.5; }
 .tour-panel { display: grid; gap: 14px; padding-top: 3vh; min-width: 0; }
 .tour-panel p { margin: 0; line-height: 1.5; }
@@ -741,7 +740,7 @@ button.big { min-height: 48px; padding: 0 22px; font-size: 15px; border-radius: 
   .tour-stages button { padding: 0 8px; }
   .tour-main { grid-template-columns: minmax(0, 1fr); gap: 18px; padding: 16px 16px 24px; }
   .tour-copy { position: static; padding-top: 0; }
-  .tour-copy h1 { font-size: 36px; margin: 8px 0 10px; }
+  .tour-copy h1 { font-size: 36px; margin: 0 0 10px; }
   .tour-lead { font-size: 15px; }
   .tour-panel { padding-top: 0; }
   .pass-grid, .tour-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }

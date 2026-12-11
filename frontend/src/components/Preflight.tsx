@@ -770,9 +770,6 @@ export function Preflight({
       </header>
       <main className="tour-main" key={def.id}>
         <section className="tour-copy">
-          <p className="tour-kicker">
-            Step {step + 1} of {STEPS.length} · {def.stage}
-          </p>
           <h1 id="tour-title" ref={heading} tabIndex={-1}>
             {def.title}
           </h1>
