@@ -754,6 +754,30 @@ function enableShadows(o: THREE.Object3D) {
   });
 }
 
+/** The mount without its payload: tripod and fixed base, the azimuth stage (azGroup, turned by -az about +y) and the
+ * altitude stage (altGroup, tilted by alt about +x); the payload goes into holder. Shared with the preflight scene. */
+export function buildMountRig(M: Mats) {
+  const mount = new THREE.Group();
+  buildTripod(M, mount);
+  buildAzBase(M, mount);
+  const azGroup = new THREE.Group();
+  azGroup.position.y = AZ_HEIGHT;
+  mount.add(azGroup);
+  buildAzStage(M, azGroup);
+  const altGroup = new THREE.Group();
+  altGroup.position.y = ALT_HEIGHT;
+  azGroup.add(altGroup);
+  buildAltStage(M, altGroup);
+  const holder = new THREE.Group();
+  altGroup.add(holder);
+  enableShadows(mount);
+  return { mount, azGroup, altGroup, holder };
+}
+
+/** Height of the altitude axis above the ground (metres). */
+export const PIVOT_HEIGHT = AZ_HEIGHT + ALT_HEIGHT;
+export { materials, buildPayload, enableShadows, disposeTree, groundTexture, type Mats };
+
 export default function MountView() {
   const wrapRef = useRef<HTMLDivElement>(null);
   const payloadShape = useStore((s) => {
@@ -815,23 +839,10 @@ export default function MountView() {
 
     const M = materials();
     payloadRef.current.mats = M;
-    const mount = new THREE.Group();
+    const { mount, azGroup, altGroup, holder } = buildMountRig(M);
     scene.add(mount);
-    buildTripod(M, mount);
-    buildAzBase(M, mount);
-    const azGroup = new THREE.Group();
-    azGroup.position.y = AZ_HEIGHT;
-    mount.add(azGroup);
-    buildAzStage(M, azGroup);
-    const altGroup = new THREE.Group();
-    altGroup.position.y = ALT_HEIGHT;
-    azGroup.add(altGroup);
-    buildAltStage(M, altGroup);
-    const holder = new THREE.Group();
-    altGroup.add(holder);
     payloadRef.current.holder = holder;
     payloadRef.current.shape = "";
-    enableShadows(mount);
 
     // Pointing ray (actual) and target direction.
     const ray = new THREE.Line(

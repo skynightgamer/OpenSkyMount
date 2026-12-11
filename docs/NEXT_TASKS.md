@@ -4,7 +4,10 @@
    steps, the direction check on hardware, whether the range stops suit a real cable run) and on a real phone; audit it with
    a screen reader (focus moves to each step's heading); let the backlash step measure the slack itself (nudge, watch the
    encoder) instead of a manual tick; a per-site option to choose the range-test positions; check the monochrome palette in
-   Night mode and in bright daylight on a phone screen.
+   Night mode and in bright daylight on a phone screen. 3D stage (D61): frame rate and battery on a real phone and a
+   low-end laptop (60 frames/s in headless Chrome on a Mac); whether the camera shots suit other payloads (sized for the
+   phone and the small telescope); show the Moon and planets in the stage's sky; let the globe's site pin be dragged to
+   set the location.
 000. Known simulator issue (found with the alignment wizard): a GoTo to a target that barely moves, such as Polaris,
    can stall 0.05° short (the backlash compensation side is set from the target's rate, not from the side the axis
    engaged; at 20:00 UTC on 2026-11-01 from Berlin it never settles). The wizard avoids poles; fixing it means setting the

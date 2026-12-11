@@ -28,7 +28,7 @@ behaviour is verified.
   = ecliptic, decorative skyline, twinkle, camera flights; `figures.ts` + `figurerender.ts` = Stellarium constellation art pinned
   to the sky by 3 anchor stars, drawn as a warped mesh; data from `scripts/build_figures.py`), `src/mount/MountView.tsx` (three.js), `src/components/Panels.tsx`,
   `Account.tsx` (login, account menu/dialog), `Preflight.tsx` (preflight check at every start: connect, safety, calibration
-  moves, alignment), `Welcome.tsx` (starfield), `Guide.tsx` (simulator setup guide). Styling: monochrome tokens in `styles.css` (D59).
+  moves, alignment; over the 3D stage `mount/PreflightScene.tsx` + `choreo.ts` + `globe.ts`, land data from `scripts/build_land.py`), `Welcome.tsx` (starfield), `Guide.tsx` (simulator setup guide). Styling: monochrome tokens in `styles.css` (D59).
 - Playwright is not a project dependency (CI installs it). Locally: `NODE_PATH=<node_modules with a Playwright whose Chromium is installed> scripts/e2e.sh` (session 10 used 1.48 / chromium-1140).
 
 ## Rules

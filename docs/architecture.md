@@ -39,7 +39,7 @@ receive and send intents. All devices see the same mount state because there is 
 | Server | `server/app.py`, `server/sessions.py` | REST queries, WebSocket telemetry and commands, control authority, config persistence (`state/config.json`), static UI |
 | Sign-in | `server/auth.py`, `server/accounts.py`, `server/account_routes.py` | Open / shared-password / accounts modes, identities and roles (admin, operator, observer), in-memory sessions, account store (`state/accounts.json`) with a command-line tool, login/setup/account REST endpoints; WebSockets re-check their login when an account changes |
 | Plate solving | `solve/` | Experimental: render a star field, detect and solve it with tetra3, compute an alt/az correction |
-| UI | `frontend/src` | Sky map (stereographic projection, client-side Earth-rotation extrapolation), 3D mount, panels, responsive layout |
+| UI | `frontend/src` | Sky map (stereographic projection, client-side Earth-rotation extrapolation), 3D mount, panels, responsive layout; the preflight check's 3D stage (`mount/PreflightScene.tsx`: camera shots and flights in `choreo.ts`, the globe in `globe.ts`, D61) |
 
 ### Time model
 - Everything runs on *simulation time* (Unix seconds). In live mode it equals wall-clock UTC. In simulated mode it

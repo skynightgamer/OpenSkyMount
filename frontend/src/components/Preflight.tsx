@@ -1,15 +1,15 @@
 // Startup tour ("Preflight", D60): a full-screen, step-by-step check that runs every time the app opens (it can be
-// turned off on its last page). Connect the telescope, practise the stops, check site and time, level and home, try a
+// turned off on its last page), over a live 3D stage of the mount whose camera follows the steps (D61, PreflightScene). Connect the telescope, practise the stops, check site and time, level and home, try a
 // few slow calibration moves, then align on stars. Each step reads the live state where it can (link, control, E-STOP,
 // homed, axis motion, alignment points), so the ticks follow what really happened; the physical checks (level,
 // balance, cables) are the person's own ticks, because software cannot see them.
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { fixedAngle } from "../format";
+import PreflightScene from "../mount/PreflightScene";
 import { type MountSnapshot, canControl, command, getState, isController, requestControl, select, simNow, toast, useStore } from "../store";
 import { Icon, Logo, type IconName } from "./Icon";
 import { ManualPad } from "./Panels";
 import type { SettingsTab } from "./Settings";
-import { Starfield } from "./Welcome";
 
 const TOUR_KEY = "osm-tour"; // "off": do not open at startup
 
@@ -737,13 +737,21 @@ export function Preflight({
       }, 60);
     },
   };
+  // A range stop ring clicked in the 3D stage (Test moves).
+  const pickStop = async (id: string) => {
+    const s = getState();
+    if (!isController(s)) return toast(canControl(s) ? "Take control of the mount first" : "Your account is view only", "error");
+    if (LATCHED.includes(s.mount?.mode ?? "disconnected")) return toast("The mount is stopped: reset it first", "error");
+    const a = await command("goto", { target: id, track: false });
+    if (a.ok) select(null);
+  };
   const def = STEPS[step];
   const last = step === STEPS.length - 1;
   const done = def.done(st, marks);
   const progress = step / (STEPS.length - 1);
   return (
     <div className="tour" role="dialog" aria-modal="true" aria-labelledby="tour-title" data-state={closing ? "closing" : "open"} aria-hidden={closing || undefined}>
-      <Starfield className="tour-sky" />
+      <PreflightScene step={def.id} marks={marks} stops={RANGE_STOPS} onPickStop={(id) => void pickStop(id)} />
       <header className="tour-top">
         <div className="tour-brand">
           <Logo size={24} />
@@ -769,13 +777,15 @@ export function Preflight({
         </button>
       </header>
       <main className="tour-main" key={def.id}>
-        <section className="tour-copy">
-          <h1 id="tour-title" ref={heading} tabIndex={-1}>
-            {def.title}
-          </h1>
-          <p className="tour-lead">{def.lead}</p>
-        </section>
-        <section className="tour-panel">{last ? <StepReady c={ctx} steps={STEPS} onJump={setStep} /> : def.body(ctx)}</section>
+        <div className="tour-col">
+          <section className="tour-copy">
+            <h1 id="tour-title" ref={heading} tabIndex={-1}>
+              {def.title}
+            </h1>
+            <p className="tour-lead">{def.lead}</p>
+          </section>
+          <section className="tour-panel">{last ? <StepReady c={ctx} steps={STEPS} onJump={setStep} /> : def.body(ctx)}</section>
+        </div>
       </main>
       <footer className="tour-foot">
         <button className="tour-back" onClick={() => setStep(step - 1)} disabled={step === 0}>

@@ -75,7 +75,7 @@ async function waitText(page, selector, re, timeout = 60000) {
   const tour = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })).newPage();
   await tour.goto(base);
   await tour.getByRole("dialog", { name: "Connect your telescope" }).waitFor();
-  await tour.waitForTimeout(1200); // entrance animation
+  await tour.waitForTimeout(4000); // entrance animation and the 3D stage's fly-in
   await tour.screenshot({ path: `${out}/preflight.png` });
   await browser.close();
   console.log("Screenshots written to", out);

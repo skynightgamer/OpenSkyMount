@@ -21,7 +21,11 @@ scripts/run.sh            # open http://localhost:8000
 
 Every time it opens, a short **preflight check** walks through connecting the mount, practising E-STOP, checking the site and clock, levelling and homing, a few slow calibration moves (direction, range and cable run, backlash, tracking) and star alignment. Skip it at any time, turn it off on its last page, or reopen it from the account menu. For a tour of the simulator's features, open the setup guide from the same menu.
 
+The check runs over a live 3D stage: the camera flies to each step, zooms in on the mount for the E-STOP practice, rises to the Earth with your site pinned on it (drag to turn the globe), and on the test moves you can click a ring in the sky to send the mount there.
+
 ![Preflight check: connect your telescope](docs/img/preflight.png)
+
+![Preflight check: the site on the globe](docs/img/preflight-globe.png)
 
 To connect from other devices, create an admin account on the server computer first, then run `scripts/run.sh --lan`. Alternatively, set `OPENSKYMOUNT_PASSWORD` to use a shared password. LAN access uses plain HTTP; use a trusted network. E-STOP remains available to every client, including before sign-in. See [configuration](docs/configuration.md) for details.
 

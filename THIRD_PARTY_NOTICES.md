@@ -10,6 +10,7 @@
 | FastAPI, Starlette, Uvicorn, Pydantic | Web server | MIT / BSD-3-Clause |
 | NumPy | Numerics | BSD-3-Clause |
 | Stellarium constellation illustrations (modern sky culture) and their anchor stars | The "Figures" layer of the sky map → `frontend/public/figures/*.png` and `frontend/src/sky/figures.json` (fetched by `scripts/build_figures.py`) | Pictures: Free Art License (copyleft, attribution kept in `frontend/public/figures/NOTICE.md`); anchor data: CC BY-SA 4.0 |
+| Natural Earth 1:110m land polygons (naturalearthdata.com, via the nvkelso/natural-earth-vector repository) | Continents and coastlines of the globe in the preflight check → `frontend/src/mount/land.json` (land mask and simplified coastlines built by `scripts/build_land.py`) | Public domain |
 | React, React-DOM | UI | MIT |
 | three.js | 3D view | MIT |
 | Vite, TypeScript, Vitest | Build/test tooling (not shipped) | MIT / Apache-2.0 |
