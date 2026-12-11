@@ -380,10 +380,10 @@ export function LogsPanel() {
 
 const MODE_COLORS: Record<string, string> = {
   tracking: "#7cc17f",
-  slewing: "#6ea8dc",
-  manual: "#6ea8dc",
-  homing: "#6ea8dc",
-  idle: "#5f666e",
+  slewing: "#e5e5ea",
+  manual: "#e5e5ea",
+  homing: "#e5e5ea",
+  idle: "#636366",
   emergency_stop: "#e0645c",
   fault: "#e0645c",
   disconnected: "#e0645c",
@@ -461,7 +461,7 @@ export function ReplayViewer({ name, rec, onClose }: { name: string; rec: Record
       g.stroke();
     }
     // Error trace (tracking samples only; gaps where the mount was doing something else).
-    g.strokeStyle = useTrue ? "#ffd479" : "#6ea8dc";
+    g.strokeStyle = useTrue ? "#ffd479" : "#ffffff";
     g.lineWidth = 1.2;
     g.beginPath();
     let pen = false;

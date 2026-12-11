@@ -19,7 +19,9 @@ scripts/setup.sh          # install dependencies and build the UI
 scripts/run.sh            # open http://localhost:8000
 ```
 
-On first launch, the optional setup guide walks through choosing a location and payload, taking control, and tracking a target. Reopen the guide from the account menu. Drag its header to move it.
+Every time it opens, a short **preflight check** walks through connecting the mount, practising E-STOP, checking the site and clock, levelling and homing, a few slow calibration moves (direction, range and cable run, backlash, tracking) and star alignment. Skip it at any time, turn it off on its last page, or reopen it from the account menu. For a tour of the simulator's features, open the setup guide from the same menu.
+
+![Preflight check: connect your telescope](docs/img/preflight.png)
 
 To connect from other devices, create an admin account on the server computer first, then run `scripts/run.sh --lan`. Alternatively, set `OPENSKYMOUNT_PASSWORD` to use a shared password. LAN access uses plain HTTP; use a trusted network. E-STOP remains available to every client, including before sign-in. See [configuration](docs/configuration.md) for details.
 

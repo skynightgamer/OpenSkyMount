@@ -1,5 +1,7 @@
 # Progress
 
+Update on 2026-12-11 (session 14, branch `feat/monochrome-preflight`, not merged): new black-and-white design modelled on the Focus Flight app (D59) and a preflight check that opens at every start (D60): connect, safety and E-STOP practice, site and clock, level and home, calibration moves, star alignment. `scripts/test.sh` and all five browser E2E scripts passed. Real hardware, a real phone and screen readers are not verified.
+
 Update on 2026-11-13: removed the sky map's star twinkle animation after reports of random blinking. Stars still dim near the horizon. The browser smoke test checks that a bright star at a fixed altitude keeps the same brightness and size across frames.
 
 Update on 2026-11-13: fixed the red mount crosshair flickering while the simulator is idle. The sky map now clips the crosshair at the canvas edges, so encoder noise near the 90° projection boundary no longer makes it disappear. Added browser regression coverage.
@@ -8,7 +10,7 @@ Update on 2026-11-13: renamed the red-light control to Night mode, increased sky
 
 Review on 2026-11-12: credited artwork creator Johan Meuris in the figure notice; the full test script and frontend build passed.
 
-_Last updated: 2026-11-13 (session 13)._ Main branch: `main` (sessions 6–11 merged). Session 12 is on `feat/session-12-constellation-art` (not merged).
+_Last updated: 2026-12-11 (session 14)._ Main branch: `main` (sessions 6–11 merged). Session 12 is on `feat/session-12-constellation-art` (not merged).
 
 ## Milestones
 
@@ -22,7 +24,7 @@ _Last updated: 2026-11-13 (session 13)._ Main branch: `main` (sessions 6–11 me
 | M6 Plate solving | **Experimental PoC done** | Synthetic frames → tetra3 solve → alignment correction loop (API, UI, tests) |
 | Ecosystem: ASCOM Alpaca | **Done, verified with alpyca** | Telescope device (ITelescopeV4, alt-az), management API, discovery; not yet tested with N.I.N.A./Stellarium/ConformU |
 | Observing sessions, satellites/comets, telemetry replay, gamepad, phone layout | **Done, verified (sim)** | Target queue; TLE/MPC elements (user-supplied); fast satellite tracking; JSONL recordings + replay; Gamepad API; hand-controller layout + PWA. See docs/observing.md |
-| Welcome screen, simulator setup guide | **Done, verified (sim, browser E2E)** | First-run welcome, 7-step docked guide with live completion checks. See D46 |
+| Preflight check, simulator setup guide | **Done, verified (sim, browser E2E)** | Preflight check at every start (connect, safety, site and time, level and home, calibration moves, alignment; replaced the first-run welcome), 7-step docked simulator guide with live completion checks. See D46, D60 |
 | Accounts (log in/out, roles, account management) | **Done, verified (tests + browser E2E)** | Admin/operator/observer, first-admin setup from the server computer, profile, password change, logins list, user admin, CLI. See D47 |
 | Constellation figures (mythological art) | **Done, verified (unit tests, browser E2E, by eye in the in-app browser)** | 85 Stellarium pictures pinned to their stars, "Figures" layer. See D50 |
 | OnStepX / LX200 adapter | **Experimental; verified against a fake endpoint only** | `onstep://host:9999`; firmware GoTo for long moves, rate loop for tracking, direction and wrong-way-round checks. Real OnStepX: blocked by hardware. See D48 |
@@ -246,3 +248,25 @@ _Last updated: 2026-11-13 (session 13)._ Main branch: `main` (sessions 6–11 me
   hardware, a real phone, screen readers, the new panels' look in red-light mode beyond the screenshots.
   README screenshots (`docs/img`) regenerated with `frontend/e2e/readme-shots.cjs` on the session 13 UI (English constellation
   names on the map, the pale E-STOP in red-light mode).
+- **Session 14 (2026-12-11)**: user request: a more modern design in black and white like the Focus Flight app, and a
+  tutorial at the very beginning, on every open, for connecting the telescope and the calibration moves (branch
+  `feat/monochrome-preflight`). (1) **Design** (D59): studied Focus Flight's App Store screenshots (black backgrounds,
+  white pill buttons, a chosen card inverted to white, large bold headlines, small grey labels over big numbers, frosted
+  round buttons, a tick ruler). New tokens in `styles.css`: true black, white as the only accent, pill buttons, white
+  primary actions with black labels, inverted selection for segmented controls, layer chips and settings categories,
+  frosted overlays and menus, larger radii, display-font headlines, bigger status-bar values, white toasts. Colour kept for
+  meaning only (green tracking, yellow warnings, red E-STOP). The 3D view background, starfield, logo, sky-map reticle and
+  name tag follow the palette; the sky keeps its physical colours. (2) **Preflight check** (D60, `Preflight.tsx`): seven
+  full-screen steps with a stage bar and a progress ruler: Connect (boarding-pass card with link, driver, encoders, homed,
+  firmware and control; how to start each driver; Alpaca details), Safety (checklist and E-STOP then Reset, detected from
+  the mount mode), Site & time (clock skew between server and device, Sun state, device location), Level & home (checklist,
+  Home with live position), Test moves (direction check with the hold-to-move pad at 0.5°/s and per-axis motion detection,
+  range and cable run to three fixed positions ticked on arrival, backlash, tracking test), Align (opens the guided star
+  alignment), Ready (checked/skipped list, "show at every start" switch). Replaces the first-run welcome screen; the account
+  menu reopens it. Found while testing: the server normalises `altaz:` ids ("altaz:30.0000,90.0000"), so arrival is
+  recognised by position; and the tour's grid column grew to its content on phones (fixed with `minmax(0, 1fr)`).
+  4 new frontend unit tests; `e2e/accounts.cjs` now covers the preflight check (control, E-STOP practice, it returns after a
+  reload, switching it off, handing over to the guide, reopening from the account menu); the other scripts turn it off.
+  README screenshots regenerated, plus `docs/img/preflight.png`. **Not verified**: real hardware (all hardware wording in the
+  tour is from docs/hardware.md, not from a bench test), a real phone, screen readers, the look in Night mode beyond the
+  screenshot.

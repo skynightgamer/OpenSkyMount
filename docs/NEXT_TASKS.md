@@ -1,5 +1,10 @@
 # Next tasks (ordered)
 
+0000. Session 14 follow-ups: walk through the preflight check on a real mount (wording of the level/balance/backlash
+   steps, the direction check on hardware, whether the range stops suit a real cable run) and on a real phone; audit it with
+   a screen reader (focus moves to each step's heading); let the backlash step measure the slack itself (nudge, watch the
+   encoder) instead of a manual tick; a per-site option to choose the range-test positions; check the monochrome palette in
+   Night mode and in bright daylight on a phone screen.
 000. Known simulator issue (found with the alignment wizard): a GoTo to a target that barely moves, such as Polaris,
    can stall 0.05° short (the backlash compensation side is set from the target's rate, not from the side the axis
    engaged; at 20:00 UTC on 2026-11-01 from Berlin it never settles). The wizard avoids poles; fixing it means setting the
@@ -17,8 +22,8 @@
    (English names are shown under the Latin ones when zoomed in); decide whether to bundle the full Free Art License
    text next to `NOTICE.md`; separate Puppis/Vela/Serpens art if a free source appears.
 0. Session 10 follow-ups: HTTPS (task 7) matters more now that accounts exist; optional per-user API tokens for
-   scripts instead of the shared password; check the skyline layer's frame rate on a low-end phone; audit the welcome
-   screen, guide and account dialog with a screen reader; check guide dragging and wheel/pinch zoom on real touch devices.
+   scripts instead of the shared password; check the skyline layer's frame rate on a low-end phone; audit the preflight check (formerly the welcome
+   screen), guide and account dialog with a screen reader; check guide dragging and wheel/pinch zoom on real touch devices.
 1. Session 6 follow-ups: try a real gamepad (Xbox/PlayStation) and installing the app on a real phone (needs HTTPS,
    task 7, for the service worker); load real CelesTrak/MPC files and compare a satellite pass with a sky observation;
    editable queue items (duration/start time) and per-item "GoTo only"; visual magnitudes for satellites.

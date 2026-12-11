@@ -175,7 +175,7 @@ export function LoginScreen() {
 // ------------------------------------------------------------------ account menu (top bar)
 export type AccountTab = "profile" | "security" | "users" | "setup";
 
-export function AccountMenu({ onAccount, onWelcome, onGuide }: { onAccount: (t: AccountTab) => void; onWelcome: () => void; onGuide: () => void }) {
+export function AccountMenu({ onAccount, onPreflight, onGuide }: { onAccount: (t: AccountTab) => void; onPreflight: () => void; onGuide: () => void }) {
   const info = useStore((s) => s.authInfo);
   const [open, setOpen] = useState(false);
   const presence = usePresence(open, 160);
@@ -235,8 +235,8 @@ export function AccountMenu({ onAccount, onWelcome, onGuide }: { onAccount: (t: 
           <button role="menuitem" onClick={go(onGuide)}>
             <Icon name="compass" /> Simulator setup guide
           </button>
-          <button role="menuitem" onClick={go(onWelcome)}>
-            <Icon name="sparkle" /> Welcome screen
+          <button role="menuitem" onClick={go(onPreflight)}>
+            <Icon name="check" /> Preflight check
           </button>
           {info?.required && (
             <>

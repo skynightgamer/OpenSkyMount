@@ -1,4 +1,4 @@
-// E2E for the welcome screen, the setup guide and accounts. Usage: node e2e/accounts.cjs <baseUrl> [shotDir]
+// E2E for the preflight check, the setup guide and accounts. Usage: node e2e/accounts.cjs <baseUrl> [shotDir]
 // The server must be fresh (no accounts, no shared password) and reached via 127.0.0.1, because only the computer
 // running OpenSkyMount may create the first admin account.
 const { chromium } = require("playwright");
@@ -29,15 +29,39 @@ async function logoutVia(page) {
   const page = await ctx.newPage();
   page.on("pageerror", (e) => errors.push(e.message));
 
-  // 1. First visit: welcome screen, then the setup guide.
+  // 1. Every visit opens the preflight check: connect, practise E-STOP, then hand over to the setup guide.
   await page.goto(base);
-  await page.getByRole("dialog", { name: "OpenSkyMount" }).waitFor();
-  await page.getByText("Running on the built-in simulator").waitFor();
-  if (shots) await page.screenshot({ path: `${shots}/welcome.png` });
-  await page.getByRole("button", { name: "Start the setup guide" }).click();
+  const tour = page.getByRole("dialog", { name: "Connect your telescope" });
+  await tour.waitFor();
+  await tour.getByText("Simulated mount: real hardware behaviour is not verified").waitFor();
+  if (shots) await page.screenshot({ path: `${shots}/preflight.png` });
+  await tour.getByRole("button", { name: "Take control" }).click();
+  await tour.getByText("This device drives the mount").waitFor();
+  await page.getByRole("button", { name: "Continue" }).click(); // the step counts as done from the live control state
+  const safety = page.getByRole("dialog", { name: "Know how to stop" });
+  await safety.waitFor();
+  await safety.getByRole("button", { name: "E-STOP" }).click();
+  await safety.getByRole("button", { name: "Reset" }).click();
+  await safety.getByText("Practised").waitFor();
+  await safety.getByText("Nothing is within reach of the tube's swing").click();
+  await safety.getByText("Cables hang loose").click();
+  await page.getByRole("button", { name: "Continue" }).waitFor();
+  if (shots) await page.screenshot({ path: `${shots}/preflight-safety.png` });
+  // It comes back on the next visit.
+  await page.reload();
+  const again = page.getByRole("dialog", { name: "Connect your telescope" });
+  await again.waitFor();
+  await again.getByRole("button", { name: "Take control" }).click(); // a reload is a new client: control is free again
+  await again.getByText("This device drives the mount").waitFor();
+  await page.getByRole("button", { name: /^Step 7: Ready/ }).click();
+  const ready = page.getByRole("dialog", { name: "Clear for observing" });
+  await ready.waitFor();
+  await ready.getByRole("button", { name: /^Connect\s*Checked/ }).waitFor();
+  await ready.getByRole("switch").click(); // do not open at startup any more
+  await ready.getByRole("button", { name: /Open the guided tour/ }).click();
   const guide = page.getByRole("complementary", { name: "Simulator setup guide" });
   await guide.waitFor();
-  await page.getByRole("dialog", { name: "OpenSkyMount" }).waitFor({ state: "hidden" });
+  await page.locator(".tour").waitFor({ state: "detached" });
   const beforeDrag = await guide.boundingBox();
   const handle = guide.locator(".guide-handle");
   const handleBox = await handle.boundingBox();
@@ -50,19 +74,24 @@ async function logoutVia(page) {
   await handle.focus();
   await page.keyboard.press("ArrowRight");
   if ((await guide.boundingBox()).x <= afterDrag.x) throw new Error("guide did not move with keyboard");
-  await guide.getByRole("button", { name: "Take control", exact: true }).click();
-  await guide.getByText("1/7 done").waitFor(); // detected from the live control state
+  await guide.getByText("1/7 done").waitFor(); // control was taken in the preflight check: detected from the live state
   await guide.getByRole("button", { name: "Next" }).click();
   await guide.getByRole("button", { name: /^Keep / }).click();
   await guide.getByText("2/7 done").waitFor();
   await guide.getByRole("button", { name: "Next" }).click();
   await guide.getByRole("button", { name: /Compact camera/ }).click();
   await guide.getByText("3/7 done").waitFor();
-  // The guide survives a reload, and the welcome screen does not come back.
+  // The guide survives a reload, and the preflight check stays closed once turned off.
   await page.reload();
   await guide.getByText("Choose a payload").waitFor();
-  if (await page.getByRole("dialog", { name: "OpenSkyMount" }).count()) throw new Error("welcome screen shown twice");
+  if (await page.locator(".tour").count()) throw new Error("preflight check opened after it was turned off");
   await guide.getByRole("button", { name: "Close guide" }).click();
+  // The account menu still opens it on demand.
+  await page.getByRole("button", { name: "Account" }).click();
+  await page.getByRole("menuitem", { name: "Preflight check" }).click();
+  await page.getByRole("dialog", { name: "Connect your telescope" }).waitFor();
+  await page.keyboard.press("Escape");
+  await page.locator(".tour").waitFor({ state: "detached" });
 
   await page.getByRole("button", { name: "Night mode" }).click();
   if (!(await page.getByRole("button", { name: "Night mode" }).getAttribute("aria-pressed") === "true")) throw new Error("night mode did not turn on");
@@ -90,7 +119,7 @@ async function logoutVia(page) {
   // A second browser (no login) now has to log in.
   const other = await (await browser.newContext()).newPage();
   other.on("pageerror", (e) => errors.push(e.message));
-  await other.addInitScript(() => localStorage.setItem("osm-welcome", "1"));
+  await other.addInitScript(() => localStorage.setItem("osm-tour", "off"));
   await other.goto(base);
   await other.getByRole("button", { name: "Log in" }).waitFor();
 

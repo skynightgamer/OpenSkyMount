@@ -39,16 +39,17 @@ export function Icon({ name, size = 16 }: { name: IconName; size?: number }) {
   );
 }
 
-/** Brand mark: a dark sky disc in an accent ring with a few stars and a planet. */
+/** Brand mark: a black sky disc in a white ring with a few stars and a ringed planet (monochrome, D59). */
 export function Logo({ size = 20 }: { size?: number }) {
   return (
     <svg className="logo" width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" focusable="false">
-      <circle cx="16" cy="16" r="13.5" fill="#05070d" stroke="var(--accent)" strokeWidth="2" />
+      <circle cx="16" cy="16" r="13.5" fill="#000" stroke="#fff" strokeWidth="2" />
       <circle cx="11" cy="12" r="1.7" fill="#fff" />
       <circle cx="21" cy="9.5" r="1.1" fill="#fff" />
-      <circle cx="23" cy="18" r="0.8" fill="#cfd8e6" />
-      <circle cx="9.5" cy="20.5" r="0.8" fill="#cfd8e6" />
-      <circle cx="17.5" cy="20.5" r="2.6" fill="#ffd479" />
+      <circle cx="23" cy="18" r="0.8" fill="#bdbdc2" />
+      <circle cx="9.5" cy="20.5" r="0.8" fill="#bdbdc2" />
+      <circle cx="17.5" cy="20.5" r="2.6" fill="#fff" />
+      <ellipse cx="17.5" cy="20.5" rx="5" ry="1.4" fill="none" stroke="#fff" strokeWidth="0.9" transform="rotate(-20 17.5 20.5)" />
     </svg>
   );
 }

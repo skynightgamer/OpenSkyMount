@@ -12,7 +12,7 @@ import { AccountDialog, AccountMenu, LoginScreen, type AccountTab } from "./comp
 import { SettingsPanel, type SettingsTab } from "./components/Settings";
 import { SetupGuide, resetGuide } from "./components/Guide";
 import { Icon, Logo } from "./components/Icon";
-import { WelcomeScreen, markWelcomeSeen, welcomeDue } from "./components/Welcome";
+import { Preflight, tourAtStartup } from "./components/Preflight";
 import { AlignmentPanel } from "./components/Planner";
 import { EventsPanel } from "./components/Events";
 import { MosaicPanel } from "./components/Mosaic";
@@ -111,18 +111,15 @@ function Main() {
       /* per-device preference only */
     }
   };
-  const [welcome, setWelcome] = useState(welcomeDue);
-  const welcomePresence = usePresence(welcome, 320);
+  // Preflight check (D60): opens every time the app starts unless turned off on its last page.
+  const [tour, setTour] = useState(tourAtStartup);
+  const tourPresence = usePresence(tour, 320);
   const [guide, setGuideState] = useState(() => flag("osm-guide-open"));
   const setGuide = (on: boolean) => {
     setGuideState(on);
     setFlag("osm-guide-open", on);
   };
   const [account, setAccount] = useState<AccountTab | null>(null);
-  const closeWelcome = () => {
-    markWelcomeSeen();
-    setWelcome(false);
-  };
   const conn = useStore((s) => s.connection);
   const site = useStore((s) => s.config?.config.observer);
   const caps = useStore((s) => s.config?.capabilities);
@@ -142,7 +139,7 @@ function Main() {
     const root = document.documentElement;
     root.classList.toggle("night", night);
     root.style.setProperty("--night-level", String(nightLevel));
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", night ? "#120000" : "#080b11");
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", night ? "#120000" : "#000000");
     try {
       localStorage.setItem("osm-night", night ? "1" : "0");
     } catch {
@@ -182,7 +179,7 @@ function Main() {
             <Icon name="sliders" />
             <span>Settings</span>
           </button>
-          <AccountMenu onAccount={setAccount} onWelcome={() => setWelcome(true)} onGuide={() => setGuide(true)} />
+          <AccountMenu onAccount={setAccount} onPreflight={() => setTour(true)} onGuide={() => setGuide(true)} />
         </div>
       </header>
       <nav className="tabs" role="tablist">
@@ -229,21 +226,17 @@ function Main() {
         <section className="col hand-col">{tab === "hand" && <HandController />}</section>
       </main>
       <Telemetry />
-      {guide && !welcome && <SetupGuide onClose={() => setGuide(false)} onOpenSettings={() => openSettings("location")} />}
+      {guide && !tour && <SetupGuide onClose={() => setGuide(false)} onOpenSettings={() => openSettings("location")} />}
       <SettingsPanel open={settings.open} tab={settings.tab} onClose={closeSettings} />
       {account && <AccountDialog tab={account} onClose={() => setAccount(null)} />}
-      {welcomePresence.mounted && (
-        <WelcomeScreen
-          closing={welcomePresence.closing}
-          onClose={closeWelcome}
-          onStartGuide={() => {
-            closeWelcome();
+      {tourPresence.mounted && (
+        <Preflight
+          closing={tourPresence.closing}
+          onClose={() => setTour(false)}
+          onOpenSettings={openSettings}
+          onGuide={() => {
             resetGuide();
             setGuide(true);
-          }}
-          onCreateAccount={() => {
-            closeWelcome();
-            setAccount("setup");
           }}
         />
       )}

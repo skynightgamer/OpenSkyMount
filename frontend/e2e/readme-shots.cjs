@@ -6,10 +6,10 @@
 //   node frontend/e2e/readme-shots.cjs http://127.0.0.1:8770 docs/img
 const { chromium, devices } = require("playwright");
 
-/** New browser context that has already seen the welcome screen (covered by e2e/accounts.cjs). */
+/** New browser context with the startup preflight check turned off (the check is covered by e2e/accounts.cjs). */
 async function newCtx(browser, opts) {
   const c = await browser.newContext(opts);
-  await c.addInitScript(() => localStorage.setItem("osm-welcome", "1"));
+  await c.addInitScript(() => localStorage.setItem("osm-tour", "off"));
   return c;
 }
 
@@ -70,6 +70,13 @@ async function waitText(page, selector, re, timeout = 60000) {
   await phone.getByRole("tab", { name: "Mount" }).click();
   await phone.waitForTimeout(1500);
   await phone.screenshot({ path: `${out}/mobile-mount.png` });
+
+  // The preflight check that opens on every start (a context without the "off" preference).
+  const tour = await (await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 })).newPage();
+  await tour.goto(base);
+  await tour.getByRole("dialog", { name: "Connect your telescope" }).waitFor();
+  await tour.waitForTimeout(1200); // entrance animation
+  await tour.screenshot({ path: `${out}/preflight.png` });
   await browser.close();
   console.log("Screenshots written to", out);
 })().catch((e) => {

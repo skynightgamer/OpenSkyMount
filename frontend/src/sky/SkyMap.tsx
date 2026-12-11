@@ -1016,7 +1016,7 @@ function renderOverlay(ctx: CanvasRenderingContext2D, view: View, fr: { f: Frame
   // Status pill: light, field of view and where the view is looking.
   const state = fr?.f.sky_state ?? "loading…";
   const hud = `${state.charAt(0).toUpperCase()}${state.slice(1)}  ·  FOV ${view.fov.toFixed(0)}°  ·  facing ${compassPoint(view.az)} ${view.az.toFixed(0)}°, alt ${view.alt.toFixed(0)}°`;
-  pill(ctx, hud, 10, h - 10, "rgba(205,214,228,0.82)", "rgba(8,12,20,0.62)", "rgba(255,255,255,0.08)");
+  pill(ctx, hud, 10, h - 10, "rgba(235,235,240,0.86)", "rgba(18,18,19,0.66)", "rgba(255,255,255,0.09)");
 }
 
 // ------------------------------------------------------------------ markers
@@ -1097,7 +1097,7 @@ function drawSelection(
   ctx.strokeStyle = "rgba(4,8,16,0.35)";
   ctx.lineWidth = 3.4;
   arcs();
-  ctx.strokeStyle = "#c4e0ff";
+  ctx.strokeStyle = "#ffffff";
   ctx.lineWidth = 1.5;
   arcs();
   ctx.restore();
@@ -1107,7 +1107,7 @@ function drawSelection(
     // Centred above the ring, clear of the object's own label (drawn to its right); rises into place as it fades in.
     const tw = ctx.measureText(label).width + 18;
     const lx = Math.max(4, Math.min(w - tw - 4, x - tw / 2));
-    pill(ctx, label, lx, y - r - 7 + (1 - pose.label) * 4, "#eaf3ff", "rgba(10,18,32,0.8)", "rgba(170,210,255,0.32)");
+    pill(ctx, label, lx, y - r - 7 + (1 - pose.label) * 4, "#000000", "rgba(255,255,255,0.94)", "rgba(255,255,255,0)");
     ctx.globalAlpha = 1;
   }
   return { v, r, t: tMs };

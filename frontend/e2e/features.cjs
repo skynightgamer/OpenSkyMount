@@ -3,10 +3,10 @@
 // Usage: node e2e/features.cjs [baseUrl] [screenshotDir]
 const { chromium } = require("playwright");
 
-/** New browser context that has already seen the welcome screen (covered by e2e/accounts.cjs). */
+/** New browser context with the startup preflight check turned off (the check is covered by e2e/accounts.cjs). */
 async function newCtx(browser, opts) {
   const c = await browser.newContext(opts);
-  await c.addInitScript(() => localStorage.setItem("osm-welcome", "1"));
+  await c.addInitScript(() => localStorage.setItem("osm-tour", "off"));
   return c;
 }
 
