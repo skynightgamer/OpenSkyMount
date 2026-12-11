@@ -9,6 +9,7 @@ import PreflightScene from "../mount/PreflightScene";
 import { type MountSnapshot, canControl, command, getState, isController, requestControl, select, simNow, toast, useStore } from "../store";
 import { Icon, Logo, type IconName } from "./Icon";
 import { ManualPad } from "./Panels";
+import { AlignmentTools } from "./Planner";
 import type { SettingsTab } from "./Settings";
 
 const TOUR_KEY = "osm-tour"; // "off": do not open at startup
@@ -59,14 +60,12 @@ interface Ctx {
   openSettings: (t: SettingsTab) => void;
   close: () => void;
   openGuide: () => void;
-  openAlignment: () => void;
 }
 
 interface StepDef {
   id: string;
   stage: string;
   title: string;
-  lead: string;
   icon: IconName;
   done: (s: ReturnType<typeof getState>, marks: Record<string, boolean>) => boolean;
   body: (c: Ctx) => ReactNode;
@@ -261,8 +260,9 @@ function StepSafety(c: Ctx) {
               E-STOP
             </button>
           )}
-          <span className="tour-hint">{estopped ? (ctl ? "Motion is blocked. Press Reset to release it." : "Motion is blocked until the driving device presses Reset.") : "Press it now: nothing is moving."}</span>
+          {estopped && <span className="tour-hint">{ctl ? "Motion is blocked. Press Reset to release it." : "Motion is blocked until the driving device presses Reset."}</span>}
         </div>
+        {estopped && <NeedControl />}
       </div>
     </>
   );
@@ -353,7 +353,7 @@ function StepLevel(c: Ctx) {
   return (
     <>
       <ul className="tour-checks">
-        <Check id="level" c={c} hint="A tilted base puts errors all over the sky. A three-star alignment can correct a small tilt later.">
+        <Check id="level" c={c}>
           The base is level (check with a bubble level)
         </Check>
         <Check id="balance" c={c} hint="With the clutch loose, the tube should stay where you leave it.">
@@ -380,11 +380,7 @@ function StepLevel(c: Ctx) {
             <strong className="num">{m ? `${m.position.az.toFixed(1)}°` : "—"}</strong>
           </div>
         </div>
-        <p>
-          {simulated
-            ? "The simulator's home is altitude 0°, azimuth 0°: tube level, pointing north. It starts there; press Home to watch it drive back."
-            : "Home drives each axis to its home switch and resets the step counters, so the mount knows where its axes are."}
-        </p>
+        {!simulated && <p>Home drives each axis to its home switch and resets the step counters, so the mount knows where its axes are.</p>}
         <div className="tour-actions">
           <button className="primary" disabled={!ctl || latched || homing} onClick={() => command("home")}>
             <Icon name="compass" /> Home the mount
@@ -486,12 +482,11 @@ function StepMoves(c: Ctx) {
           </div>
           <p>
             At the slowest speed, nudge one axis one way and then back. The pause before the view moves again is the gear slack.
-            Measure it once per axis and enter it as the backlash value (Settings → Simulator; the same values are used as the
-            compensation).
+            Measure it once per axis and enter it as the backlash value (Settings → Simulator).
           </p>
           <ul className="tour-checks">
             <Check id="backlash" c={c}>
-              Backlash measured, or not needed yet
+              Backlash measured (or not needed yet)
             </Check>
           </ul>
         </li>
@@ -520,8 +515,11 @@ function StepMoves(c: Ctx) {
 }
 
 // ------------------------------------------------------------------ 6. align
-function StepAlign(c: Ctx) {
+function StepAlign() {
   const model = useStore((s) => s.mount?.pointing_model);
+  const ctl = useStore((s) => isController(s));
+  const latched = useStore((s) => LATCHED.includes(s.mount?.mode ?? "disconnected"));
+  const [speed, setSpeed] = useState(0.05);
   const n = model?.points.length ?? 0;
   const arc = (deg: number | null | undefined) => (deg == null ? "—" : deg < 1 / 60 ? `${(deg * 3600).toFixed(0)}″` : `${(deg * 60).toFixed(1)}′`);
   return (
@@ -540,23 +538,26 @@ function StepAlign(c: Ctx) {
           <strong>{model && n >= model.tilt_min_points ? `${model.tilt.toFixed(2)}°` : "not fitted"}</strong>
         </div>
       </div>
-      <ol className="tour-steps-list">
-        <li>
-          <strong>One star</strong> fixes the zero offset of both axes.
-        </li>
-        <li>
-          <strong>Three or more</strong>, spread around the horizon, also fit the base tilt.
-        </li>
-        <li>
-          For each star: GoTo, centre it with the pad at a slow speed, press <strong>Sync</strong>.
-        </li>
-      </ol>
+      <AlignmentTools
+        pad={
+          <div className="tour-align-pad">
+            <ManualPad enabled={ctl && !latched} speed={speed} />
+            <div className="seg" role="radiogroup" aria-label="Centring speed">
+              {[0.05, 0.5].map((r) => (
+                <button key={r} role="radio" aria-checked={speed === r} className={speed === r ? "sel" : ""} onClick={() => setSpeed(r)}>
+                  {r}°/s
+                </button>
+              ))}
+            </div>
+          </div>
+        }
+      />
       <div className="tour-actions">
-        <button className="primary" onClick={c.openAlignment}>
-          <Icon name="sparkle" /> {n === 0 ? "Start star alignment" : "Open alignment"}
+        <button className="stop" onClick={() => command("stop")}>
+          Stop
         </button>
-        <span className="tour-hint">Opens the guided alignment, which picks bright stars far apart for you.</span>
       </div>
+      <NeedControl />
     </>
   );
 }
@@ -621,7 +622,6 @@ const STEPS: StepDef[] = [
     id: "connect",
     stage: "Connect",
     title: "Connect your telescope",
-    lead: "OpenSkyMount drives the mount through the computer that runs its server. Check the link, then take control on this device.",
     icon: "plug",
     done: (s) => s.connection === "open" && !!s.mount?.driver.connected && (isController(s) || !canControl(s)),
     body: (c) => <StepConnect {...c} />,
@@ -630,7 +630,6 @@ const STEPS: StepDef[] = [
     id: "safety",
     stage: "Safety",
     title: "Know how to stop",
-    lead: "Before the first move: clear the space around the telescope, give the cables slack and practise the stop button once.",
     icon: "shield",
     done: (_, k) => !!k["estop-reset"] && !!k.clear && !!k.cables,
     body: (c) => <StepSafety {...c} />,
@@ -639,7 +638,6 @@ const STEPS: StepDef[] = [
     id: "site",
     stage: "Site & time",
     title: "Check where and when",
-    lead: "Every star position depends on your location and the clock. A wrong site or a clock that is a minute off puts GoTo off by a lot.",
     icon: "pin",
     done: (_, k) => !!k["site-ok"],
     body: (c) => <StepSite {...c} />,
@@ -648,7 +646,6 @@ const STEPS: StepDef[] = [
     id: "level",
     stage: "Level & home",
     title: "Level the base, then home",
-    lead: "An alt-az mount assumes its base is level and that it knows where its axes start. Set it up, then send it home.",
     icon: "compass",
     done: (s, k) => !!k.level && !!s.mount?.driver.homed && s.mount.mode !== "homing",
     body: (c) => <StepLevel {...c} />,
@@ -657,7 +654,6 @@ const STEPS: StepDef[] = [
     id: "moves",
     stage: "Test moves",
     title: "Calibration moves",
-    lead: "A few short, slow moves confirm the wiring, the limits and the cable run before you trust GoTo with the whole sky.",
     icon: "remote",
     done: (_, k) => !!k["moved-alt"] && !!k["moved-az"] && !!k.direction && RANGE_STOPS.filter((s) => k[`stop-${s.id}`]).length >= 2,
     body: (c) => <StepMoves {...c} />,
@@ -666,16 +662,14 @@ const STEPS: StepDef[] = [
     id: "align",
     stage: "Align",
     title: "Align on the stars",
-    lead: "Home tells the mount where its axes are; alignment tells it where the sky is. Centre a bright star, press Sync, repeat.",
     icon: "sparkle",
     done: (s) => (s.mount?.pointing_model.points.length ?? 0) > 0,
-    body: (c) => <StepAlign {...c} />,
+    body: () => <StepAlign />,
   },
   {
     id: "ready",
     stage: "Ready",
     title: "Clear for observing",
-    lead: "Here is what this check covered. Anything you skipped can wait; run the check again from the account menu at any time.",
     icon: "check",
     done: () => true,
     body: () => null,
@@ -724,18 +718,6 @@ export function Preflight({
       onClose();
       onGuide();
     },
-    openAlignment: () => {
-      onClose();
-      // Open the Alignment section in the control column and bring it into view.
-      window.setTimeout(() => {
-        const d = document.querySelector<HTMLDetailsElement>("details.alignment");
-        if (!d) return;
-        d.open = true;
-        d.dispatchEvent(new Event("toggle"));
-        d.scrollIntoView({ block: "start", behavior: "smooth" });
-        d.querySelector<HTMLElement>("summary")?.focus({ preventScroll: true });
-      }, 60);
-    },
   };
   // A range stop ring clicked in the 3D stage (Test moves).
   const pickStop = async (id: string) => {
@@ -782,7 +764,6 @@ export function Preflight({
             <h1 id="tour-title" ref={heading} tabIndex={-1}>
               {def.title}
             </h1>
-            <p className="tour-lead">{def.lead}</p>
           </section>
           <section className="tour-panel">{last ? <StepReady c={ctx} steps={STEPS} onJump={setStep} /> : def.body(ctx)}</section>
         </div>

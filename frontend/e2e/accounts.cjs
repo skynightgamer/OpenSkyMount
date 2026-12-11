@@ -58,10 +58,7 @@ async function logoutVia(page) {
   await page.waitForFunction(() => +(document.querySelector(".tour-stage")?.dataset.renders ?? 0) > 0);
   await page.getByRole("button", { name: /^Step 3: Site/ }).click();
   await page.getByRole("dialog", { name: "Check where and when" }).waitFor();
-  await page.waitForFunction(() => {
-    const hud = document.querySelector(".tour-hud");
-    return !!hud && +getComputedStyle(hud).opacity > 0.9 && / km$/.test(hud.querySelector("strong").textContent);
-  }, null, { timeout: 20000 });
+  await page.waitForFunction(() => +(document.querySelector(".tour-tag.tt-site")?.style.opacity ?? 0) > 0.9, null, { timeout: 20000 });
   const siteTag = await page.locator(".tour-tag.tt-site").textContent();
   if (!/\d\.\d{3}° [NS] · \d+\.\d{3}° [EW]$/.test(siteTag)) throw new Error(`site tag on the globe: ${siteTag}`);
   if (shots) await page.screenshot({ path: `${shots}/preflight-globe.png` });

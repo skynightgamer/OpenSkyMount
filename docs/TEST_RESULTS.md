@@ -82,3 +82,6 @@ checks run in GitHub Actions on every push (`.github/workflows/ci.yml`): backend
 - The E2E test depends on the date set inside the test (2026-11-01 02:00) for Jupiter's visibility; the features
   E2E uses the Skyfield-documentation ISS TLE and a pass on 2014-01-21.
 - The axis control-law fix (D37) changed the simulated servo; all existing motion/controller tolerances still pass.
+
+Session 14 follow-up (macOS, simulator): `scripts/test.sh` and `scripts/e2e.sh` passed. E2E ran with Playwright 1.62.1
+pointed at the installed chromium-1140.

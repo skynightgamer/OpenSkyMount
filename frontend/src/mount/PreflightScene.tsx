@@ -13,7 +13,7 @@ import { loadCatalog } from "../sky/SkyMap";
 import { advanceMatrix, mulMV, type Mat3, type Vec3 } from "../sky/projection";
 import { getState, simNow, useStore } from "../store";
 import { ALT_HIGH, DUR, INTRO, SHOTS, TOP_DOWN, alignShot, clamp01, easeInOut, orbitLerp, toGlobeAt, toGroundAt, type Shot, type Vec } from "./choreo";
-import { EARTH_KM, buildGlobe, geoToVec } from "./globe";
+import { buildGlobe, geoToVec } from "./globe";
 import { PIVOT_HEIGHT, buildMountRig, buildPayload, disposeTree, enableShadows, groundTexture, materials } from "./MountView";
 
 const DEG = Math.PI / 180;
@@ -109,8 +109,6 @@ export default function PreflightScene({ step, marks, stops, onPickStop }: Prefl
   const api = useRef<{ go: (s: string) => void; setSite: (lat: number, lon: number, name: string) => void; setPayload: (shape: string) => void } | null>(null);
   const [failed, setFailed] = useState(false);
   const site = useStore((s) => s.config?.config.observer);
-  const simulated = useStore((s) => !!s.config?.capabilities.simulated);
-  const points = useStore((s) => s.mount?.pointing_model.points.length ?? 0);
   const payloadShape = useStore((s) => {
     const c = s.config;
     return c ? c.payloads[c.config.payload]?.shape ?? "phone" : "phone";
@@ -138,8 +136,6 @@ export default function PreflightScene({ step, marks, stops, onPickStop }: Prefl
     canvas.setAttribute("aria-hidden", "true");
     wrap.prepend(canvas);
     const tagLayer = wrap.querySelector<HTMLDivElement>(".tour-tags")!;
-    const hud = wrap.querySelector<HTMLDivElement>(".tour-hud")!;
-    const hudValue = hud.querySelector<HTMLElement>("strong")!;
 
     // ------------------------------------------------------------ ground scene
     const scene = new THREE.Scene();
@@ -392,11 +388,8 @@ export default function PreflightScene({ step, marks, stops, onPickStop }: Prefl
       if (span.textContent !== s) span.textContent = s;
     };
     let fade = 0;
-    const swingTag = tag("", () => pivot.clone().add(new THREE.Vector3(0.62, 0.62, 0.42).multiplyScalar(reach)), () => ovSwing.v);
     const homeTag = tag("", () => homeEnd.clone().add(new THREE.Vector3(0, 0.06, 0)), () => ovLevel.v);
     tag("tt-dim", () => new THREE.Vector3(-0.68, baseY, 0.68), () => ovLevel.v, false, "Level plane");
-    const azTag = tag("tt-dim", () => dir(0, 150).multiplyScalar(0.92).setY(0.05), () => ovArcs.v, false, "Azimuth turns clockwise");
-    const altTag = tag("tt-dim", () => rig.azGroup.localToWorld(altPt(40).add(new THREE.Vector3(0.05, 0, 0))), () => ovArcs.v, false, "Altitude rises");
     const stopTags = live.current.stops.map((s, i) => tag("", () => stopSprites[i].position.clone().add(new THREE.Vector3(0, 0.1, 0)), () => ovStops.v, false, s.label));
     const starTags = Array.from({ length: 8 }, (_, i) => tag("tt-dim tt-star", () => named[i]?.v ?? null, () => ovAlign.v * (named[i] ? 0.85 : 0)));
     const alignTags: Tag[] = [];
@@ -637,15 +630,12 @@ export default function PreflightScene({ step, marks, stops, onPickStop }: Prefl
         setBase(ovArcs, azHeadMat, az ? 1 : 0.5);
         setBase(ovArcs, altArcMat, alt ? 1 : 0.5);
         setBase(ovArcs, altHeadMat, alt ? 1 : 0.5);
-        setText(azTag, az ? "Azimuth ✓ moved" : "Azimuth turns clockwise");
-        setText(altTag, alt ? "Altitude ✓ moved" : "Altitude rises");
         live.current.stops.forEach((s, i) => {
           stopSprites[i].material.map = k[`stop-${s.id}`] ? texDone : texOpen;
           stopTags[i].el.classList.toggle("tt-done", !!k[`stop-${s.id}`]);
         });
         dirty = true;
       }
-      setText(swingTag, estop ? "E-STOP · motion blocked" : `Swing zone · ${reach.toFixed(2)} m`);
       setText(homeTag, getState().config?.capabilities.simulated ? "Home · level, north" : "North");
     };
 
@@ -685,8 +675,6 @@ export default function PreflightScene({ step, marks, stops, onPickStop }: Prefl
         t.el.style.opacity = v.toFixed(3);
         t.el.style.transform = `translate3d(${((tmp.x * 0.5 + 0.5) * w).toFixed(1)}px, ${((-tmp.y * 0.5 + 0.5) * h).toFixed(1)}px, 0)`;
       }
-      hud.style.opacity = fade > 0.02 ? fade.toFixed(3) : "0";
-      if (fade > 0.02) hudValue.textContent = `${Math.round(globeAlt * EARTH_KM).toLocaleString()} km`;
       wrap.dataset.renders = String(++renders);
       lastDraw = now;
     };
@@ -800,15 +788,6 @@ export default function PreflightScene({ step, marks, stops, onPickStop }: Prefl
   }, [site?.latitude, site?.longitude, site?.name, failed]);
   useEffect(() => api.current?.go(step), [step, failed]);
 
-  const caption: Record<string, string> = {
-    connect: simulated ? "The simulated mount, live · drag to look around" : "Live from the controller · drag to look around",
-    safety: "The dome shows how far the tube reaches",
-    site: "Your site on Earth · drag to turn the globe",
-    level: "The disc is the plane that must be level",
-    moves: "Click a ring in the sky to send the mount there",
-    align: points ? "Rings mark the stars you synced on" : "The stars above your site right now",
-    ready: "Drag to look around",
-  };
   if (failed)
     return (
       <div className="tour-stage">
@@ -818,13 +797,6 @@ export default function PreflightScene({ step, marks, stops, onPickStop }: Prefl
   return (
     <div className="tour-stage" ref={wrapRef} data-step={step}>
       <div className="tour-tags" aria-hidden="true" />
-      <div className="tour-hud" aria-hidden="true">
-        <small>Altitude</small>
-        <strong>—</strong>
-      </div>
-      <p className="tour-caption" aria-hidden="true" key={step}>
-        {caption[step] ?? ""}
-      </p>
     </div>
   );
 }

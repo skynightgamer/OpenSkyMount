@@ -270,3 +270,6 @@ _Last updated: 2026-12-11 (session 14)._ Main branch: `main` (sessions 6–11 me
   README screenshots regenerated, plus `docs/img/preflight.png`. **Not verified**: real hardware (all hardware wording in the
   tour is from docs/hardware.md, not from a bench test), a real phone, screen readers, the look in Night mode beyond the
   screenshot.
+- **Session 14, follow-up**: after an old/new comparison, Stop is neutral again (E-STOP is the only filled stop button),
+  layer chips are quieter, Night mode dims white fills, and the status bar no longer cuts values at 1440 px (checked in
+  both angle formats on the simulator).

@@ -2,14 +2,16 @@
 // around the sky (GET /api/align_stars); for each one the person sends the mount there, centres the star and presses
 // Sync. The wizard follows the pointing model, so progress, the final quality and the point to redo come from the same
 // numbers the rest of the app shows.
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type AlignSuggestion, arcText, centringOffset, nextStarIndex, suspectPoint } from "../align";
-import { command, isController, select, toast, useStore } from "../store";
+import { command, isController, select, simNow, toast, useStore } from "../store";
 
-export function AlignWizard() {
+/** `pad`: movement keys to show under the "centre the star" step, where the Move pad is not on screen. */
+export function AlignWizard({ pad }: { pad?: ReactNode }) {
   const mount = useStore((s) => s.mount);
   const ctl = useStore((s) => isController(s));
   const simulated = useStore((s) => !!s.config?.capabilities.simulated);
+  const warp = useStore((s) => !!s.config?.capabilities.supports_time_warp);
   const [phase, setPhase] = useState<"idle" | "loading" | "running" | "done">("idle");
   const [count, setCount] = useState(3);
   const [sug, setSug] = useState<AlignSuggestion | null>(null);
@@ -51,6 +53,18 @@ export function AlignWizard() {
     } catch {
       setProblem("The server could not be reached.");
       setPhase("idle");
+    }
+  };
+  // Simulator only: move its clock to tonight, then pick stars again for the new sky.
+  const jumpToTonight = async () => {
+    try {
+      const r = await fetch(`/api/tonight?t=${simNow()}&limit=1`);
+      const d = (await r.json()) as { window: { start: number } | null; message?: string };
+      if (!d.window) return toast(d.message ?? "No dark night here in the next 36 hours", "error");
+      const a = await command("set_clock", { time: Math.max(simNow(), d.window.start + 45 * 60) });
+      if (a.ok) await start();
+    } catch {
+      toast("Could not reach the server", "error");
     }
   };
   const stop = () => {
@@ -142,7 +156,12 @@ export function AlignWizard() {
       </div>
       {sug && !sug.dark && (
         <p className="hint wiz-problem">
-          The Sun is {sug.sun_alt.toFixed(0)}° high: real stars are not visible yet. In the simulator, jump to a dark time in the Time section.
+          The Sun is {sug.sun_alt.toFixed(0)}° high: real stars are not visible yet.{" "}
+          {warp && (
+            <button disabled={!ctl} onClick={() => void jumpToTonight()}>
+              Jump to tonight
+            </button>
+          )}
         </p>
       )}
       <ol className="wiz-stars">
@@ -163,12 +182,13 @@ export function AlignWizard() {
           <p>
             <b>1.</b> Send the mount to {cur.name}.
           </p>
-          <button className="primary" disabled={!ctl || slewing} onClick={() => command("goto", { target: cur.id, track: true })}>
+          <button className={here ? "" : "primary"} disabled={!ctl || slewing} onClick={() => command("goto", { target: cur.id, track: true })}>
             {slewing ? "Slewing…" : here ? "Go there again" : `Go to ${cur.name.split(" (")[0]}`}
           </button>
           <p>
-            <b>2.</b> Centre the star in the payload with the Move pad (slowest speed, 0.05°/s, is best).
+            <b>2.</b> Centre the star in the payload with the {pad ? "arrows" : "Move pad"} (slowest speed, 0.05°/s, is best).
           </p>
+          {pad}
           {offset && (
             <p className="hint" title="Only the simulator knows where it really points; a camera image would show you this.">
               Simulator: the star is {offset.total.toFixed(1)}′ from the centre (altitude {offset.alt >= 0 ? "+" : ""}
@@ -180,6 +200,7 @@ export function AlignWizard() {
             <b>3.</b> When it is centred, press Sync.
           </p>
           <button
+            className="primary"
             disabled={!canSync}
             onClick={() => command("sync", { target: cur.id }).then((a) => a.ok && toast(String(a.message)))}
             title={here ? "Declare that the payload points at this star" : "Send the mount to the star first"}

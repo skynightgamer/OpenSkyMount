@@ -1,5 +1,5 @@
 import { AlignWizard } from "./AlignWizard";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import {
   CAMERA_PRESETS,
   PAYLOAD_PRESET,
@@ -226,10 +226,6 @@ export function ExposurePlanner({ rate, dec }: { rate: number | null; dec: numbe
 // ------------------------------------------------------------------ alignment
 export function AlignmentPanel() {
   const model = useStore((s) => s.mount?.pointing_model);
-  const ctl = useStore((s) => isController(s));
-  const solver = useStore((s) => !!s.config?.plate_solver && !!s.config?.capabilities.simulated);
-  const hasTarget = useStore((s) => !!s.mount?.target && s.mount.target.kind !== "altaz");
-  const [busy, setBusy] = useState(false);
   if (!model) return null;
   const n = model.points.length;
   const arc = (deg: number | null) => (deg == null ? "—" : deg < 1 / 60 ? `${(deg * 3600).toFixed(0)}″` : `${(deg * 60).toFixed(1)}′`);
@@ -242,9 +238,27 @@ export function AlignmentPanel() {
             ? `${n} point${n > 1 ? "s" : ""}: zero offsets corrected. Add ${model.tilt_min_points - n} more, spread in azimuth, to correct base tilt.`
             : `${n} points: zero offsets and base tilt corrected.`}
       </p>
-      <AlignWizard />
+      <AlignmentTools summary />
+    </Section>
+  );
+}
+
+/** The alignment controls, shared by the control column and the preflight check. `summary`: also list the fitted model. */
+export function AlignmentTools({ pad, summary }: { pad?: ReactNode; summary?: boolean }) {
+  const model = useStore((s) => s.mount?.pointing_model);
+  const ctl = useStore((s) => isController(s));
+  const solver = useStore((s) => !!s.config?.plate_solver && !!s.config?.capabilities.simulated);
+  const hasTarget = useStore((s) => !!s.mount?.target && s.mount.target.kind !== "altaz");
+  const [busy, setBusy] = useState(false);
+  if (!model) return null;
+  const n = model.points.length;
+  const arc = (deg: number | null) => (deg == null ? "—" : deg < 1 / 60 ? `${(deg * 3600).toFixed(0)}″` : `${(deg * 60).toFixed(1)}′`);
+  return (
+    <>
+      <AlignWizard pad={pad} />
       {n > 0 && (
         <>
+          {summary && (
           <dl className="grid2">
             <dt>Model</dt>
             <dd>{model.terms}</dd>
@@ -259,6 +273,7 @@ export function AlignmentPanel() {
             <dt>Residual RMS</dt>
             <dd>{n > 1 ? arc(model.rms) : "—"}</dd>
           </dl>
+          )}
           <ol className="align-points">
             {model.points.map((p, i) => (
               <li key={`${p.label}-${p.time}`}>
@@ -275,6 +290,7 @@ export function AlignmentPanel() {
           </ol>
         </>
       )}
+      {(summary || solver || n > 0) && (
       <div className="row">
         {solver && (
           <button
@@ -294,6 +310,7 @@ export function AlignmentPanel() {
           Clear model
         </button>
       </div>
-    </Section>
+      )}
+    </>
   );
 }
