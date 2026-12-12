@@ -275,7 +275,7 @@ function DisplayPage() {
 
 type Observer = NonNullable<ReturnType<typeof getState>["config"]>["config"]["observer"];
 
-export function LocationPage({ obs, setObs }: { obs: Observer; setObs: (o: Observer) => void }) {
+export function LocationPage({ obs, setObs, showGeolocation = true }: { obs: Observer; setObs: (o: Observer) => void; showGeolocation?: boolean }) {
   const ctl = useStore((s) => isController(s));
   const [locating, setLocating] = useState(false);
   const geo = () => {
@@ -299,12 +299,12 @@ export function LocationPage({ obs, setObs }: { obs: Observer; setObs: (o: Obser
       <NumRow label="Latitude" hint="North positive, south negative" unit="°" step={0.0001} value={obs.latitude} disabled={!ctl} onChange={(v) => setObs({ ...obs, latitude: v })} />
       <NumRow label="Longitude" hint="East positive, west negative" unit="°" step={0.0001} value={obs.longitude} disabled={!ctl} onChange={(v) => setObs({ ...obs, longitude: v })} />
       <NumRow label="Elevation" hint="Above sea level" unit="m" step={1} value={obs.elevation_m} disabled={!ctl} onChange={(v) => setObs({ ...obs, elevation_m: v })} />
-      <div className="set-actions">
+      {showGeolocation && <div className="set-actions">
         <button type="button" onClick={geo} disabled={!ctl || locating}>
           <Icon name="pin" size={14} /> {locating ? "Locating…" : "Use this device's location"}
         </button>
         <small>Optional. The browser asks first; nothing leaves this network.</small>
-      </div>
+      </div>}
     </Group>
   );
 }

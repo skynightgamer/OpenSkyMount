@@ -1,5 +1,7 @@
 # Progress
 
+Update on 2026-12-12 (`codex/preflight-flow`): restored the original Site & time readouts without the acknowledgement checkbox. Removed the footer ruler, brought navigation up beneath the cards on desktop, and reduced the 3D stage height on small screens. Range targets respond only when their actions are available, with inline feedback in the calibration card. Preflight alignment now guides one star at a time through the 3D marker, slew, centring reticle and Sync.
+
 Update on 2026-12-12 (`codex/preflight-flow`): the seven preflight stations use **Continue** to advance and **Exit** to open the workspace. Continue on Connect requests free control. Safety and physical setup use short instructions, with E-STOP available throughout. Site changes can be saved inline. Home, guided calibration moves and star alignment use the mount's existing commands and report live progress. Ready shows completed and pending checks and any active motion blocker.
 
 Update on 2026-12-12 (`codex/dependency-audit`): upgraded Vite to 6.4.6 and Vitest to 4.1.12. The npm audit dropped from five findings in development tooling to zero. Updated TypeScript and compatible frontend tooling, refreshed the Python 3.13 dependency snapshot, and checked the Python environments with `pip-audit`. The frontend build and test toolchain now requires Node.js 20, 22, or 24 and newer. CI uses Node.js 22.

@@ -22,6 +22,11 @@ async function logoutVia(page) {
   await page.getByRole("button", { name: "Log in" }).waitFor();
 }
 
+async function assertStationFits(page, station) {
+  const overflow = await page.locator(".tour-main").evaluate((el) => el.scrollHeight - el.clientHeight);
+  if (overflow > 4) throw new Error(`${station} scrolls by ${overflow}px on a short phone view`);
+}
+
 (async () => {
   const browser = await chromium.launch();
   const errors = [];
@@ -29,6 +34,9 @@ async function logoutVia(page) {
   const page = await ctx.newPage();
   let mountSocket;
   page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (msg) => {
+    if (msg.type() === "error" && /THREE|WebGL/.test(msg.text())) errors.push(msg.text());
+  });
   page.on("websocket", (socket) => {
     if (new URL(socket.url()).pathname === "/ws") mountSocket = socket;
   });
@@ -37,6 +45,7 @@ async function logoutVia(page) {
   await page.goto(base);
   const tour = page.getByRole("dialog", { name: "Connect your telescope" });
   await tour.waitFor();
+  if (await tour.locator(".tour-ruler").count()) throw new Error("the footer still has a progress ruler");
   await tour.getByText("Continue to take control").waitFor();
   if (shots) await page.screenshot({ path: `${shots}/preflight.png` });
   await tour.getByRole("button", { name: "Continue", exact: true }).click();
@@ -50,13 +59,22 @@ async function logoutVia(page) {
   if (shots) await page.screenshot({ path: `${shots}/preflight-safety.png` });
 
   // A second device can read along. Continue never takes control from the current driver.
-  const phoneCtx = await browser.newContext({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+  const phoneCtx = await browser.newContext({ viewport: { width: 375, height: 667 }, isMobile: true, hasTouch: true });
   const phone = await phoneCtx.newPage();
   phone.on("pageerror", (e) => errors.push(e.message));
   await phone.goto(base);
   const phoneTour = phone.getByRole("dialog", { name: "Connect your telescope" });
   await phoneTour.getByRole("button", { name: "Take over" }).waitFor();
   await phoneTour.getByRole("button", { name: "Continue", exact: true }).click();
+  await phone.getByRole("heading", { name: "Know how to stop" }).waitFor();
+  await assertStationFits(phone, "Safety");
+  await phone.getByRole("button", { name: "Continue", exact: true }).click();
+  await phone.getByText("Latitude", { exact: true }).waitFor();
+  if (shots) await phone.screenshot({ path: `${shots}/preflight-site-phone.png`, animations: "disabled" });
+  await assertStationFits(phone, "Site & time");
+  await phone.getByRole("button", { name: /^Step 5: Test moves/ }).click();
+  await phone.getByRole("heading", { name: "Calibration moves" }).waitFor();
+  await assertStationFits(phone, "Calibration direction");
   await phone.getByRole("button", { name: /^Step 7: Ready/ }).click();
   const phoneReady = phone.getByRole("dialog", { name: "Review preflight" });
   await phoneReady.getByRole("button", { name: /^Connect\s*Other operator/ }).waitFor();
@@ -76,7 +94,10 @@ async function logoutVia(page) {
   await page.waitForFunction(() => +(document.querySelector(".tour-stage")?.dataset.renders ?? 0) > 0);
   await safety.getByRole("button", { name: "Continue", exact: true }).click();
   const site = page.getByRole("dialog", { name: "Check where and when" });
-  await site.getByRole("button", { name: "Edit location" }).click();
+  for (const label of ["Latitude", "Longitude", "Server clock", "Sun"]) {
+    await site.getByText(label, { exact: true }).waitFor();
+  }
+  await site.getByRole("button", { name: "Enter coordinates…" }).click();
   await site.getByLabel("Name", { exact: true }).fill("Preflight test site");
   await site.getByRole("button", { name: "Save location" }).click();
   await site.locator(".tour-panel").getByText("Preflight test site", { exact: true }).waitFor();
@@ -109,21 +130,37 @@ async function logoutVia(page) {
     await page.mouse.up();
   }
   await moves.getByRole("button", { name: "Both axes moved as expected", exact: true }).click();
-  await moves.getByRole("button", { name: "East, 30° up", exact: true }).click();
+  const eastRing = moves.locator(".tt-stop button", { hasText: "East, 30° up" });
+  const southRing = moves.locator(".tt-stop button", { hasText: "South, 45° up" });
+  await eastRing.click();
+  await moves.getByText("Moving to East, 30° up", { exact: true }).waitFor();
+  await southRing.and(moves.locator(".tt-stop button:disabled")).waitFor({ timeout: 5000 });
   await moves.getByText("1/3 reached", { exact: true }).waitFor({ timeout: 45000 });
   await moves.getByRole("button", { name: "Continue", exact: true }).click();
   const align = page.getByRole("dialog", { name: "Align on the stars" });
   await align.getByRole("button", { name: "Start alignment" }).click();
-  await align.getByRole("button", { name: /^Go to / }).click();
-  await page.waitForFunction(() => /Tracking/.test(document.querySelector(".telemetry .mode")?.textContent || ""), null, { timeout: 45000 });
-  await align.getByRole("button", { name: /^Sync:/ }).click();
-  await align.getByText("Star 2 of 3", { exact: true }).waitFor();
+  for (let star = 1; star <= 3; star++) {
+    await align.getByText(`Star ${star} of 3`, { exact: true }).waitFor();
+    const sync = align.getByRole("button", { name: "Sync centred star" });
+    if (await sync.count()) throw new Error("alignment offers Sync before arrival");
+    await align.getByRole("button", { name: "Slew to star" }).click();
+    await sync.waitFor({ timeout: 60000 });
+    await align.locator(".tour-reticle i").waitFor();
+    if (star === 1) {
+      await page.setViewportSize({ width: 375, height: 667 });
+      await assertStationFits(page, "Alignment centring");
+      if (shots) await page.screenshot({ path: `${shots}/preflight-align-phone.png`, animations: "disabled" });
+      await page.setViewportSize({ width: 1440, height: 900 });
+    }
+    await sync.click();
+  }
+  await align.getByText("Alignment finished", { exact: true }).waitFor();
   await align.getByRole("button", { name: "Continue", exact: true }).click();
   const ready = page.getByRole("dialog", { name: "Clear for observing" });
   await ready.waitFor();
   await ready.getByRole("button", { name: /^Connect\s*In control/ }).waitFor();
   await ready.getByRole("button", { name: /^Test moves\s*Direction checked · 1\/3 range stops/ }).waitFor();
-  await ready.getByRole("button", { name: /^Align\s*1 alignment point/ }).waitFor();
+  await ready.getByRole("button", { name: /^Align\s*3 alignment points/ }).waitFor();
   await ready.getByRole("button", { name: "E-STOP", exact: true }).click();
   const stopped = page.getByRole("dialog", { name: "Review preflight" });
   await stopped.getByText("E-STOP is active. Open Safety to reset it.").waitFor();

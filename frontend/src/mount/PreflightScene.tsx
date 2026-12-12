@@ -34,8 +34,10 @@ export interface PreflightSceneProps {
   marks: Record<string, boolean>;
   /** Fixed positions of the range and cable run, drawn as rings in the sky on the Test moves step. */
   stops: RangeStop[];
+  canPickStop: boolean;
   /** A range stop ring was clicked. */
   onPickStop: (id: string) => void;
+  alignmentStar: { id: string; name: string; alt: number; az: number } | null;
 }
 
 /** Direction of an altitude and azimuth in the ground frame (+x east, +y up, -z north). */
@@ -102,10 +104,12 @@ interface Tag {
   globe?: boolean;
 }
 
-export default function PreflightScene({ step, marks, stops, onPickStop }: PreflightSceneProps) {
+export default function PreflightScene(props: PreflightSceneProps) {
+  const { step, alignmentStar } = props;
   const wrapRef = useRef<HTMLDivElement>(null);
-  const live = useRef({ step, marks, stops, onPickStop });
-  live.current = { step, marks, stops, onPickStop };
+  const live = useRef(props);
+  live.current = props;
+  const focusStarId = step === "align" ? alignmentStar?.id : null;
   const api = useRef<{ go: (s: string) => void; setSite: (lat: number, lon: number, name: string) => void; setPayload: (shape: string) => void } | null>(null);
   const [failed, setFailed] = useState(false);
   const site = useStore((s) => s.config?.config.observer);
@@ -343,7 +347,9 @@ export default function PreflightScene({ step, marks, stops, onPickStop }: Prefl
     rig.altGroup.add(ray);
     overlay(["moves", "align", "ready"], [ray]);
     const targetGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(0, 1, 0)]);
+    targetGeo.setAttribute("lineDistance", new THREE.Float32BufferAttribute([0, 2.4], 1));
     const targetLine = new THREE.Line(targetGeo, dashed(0.7));
+    targetLine.frustumCulled = false;
     scene.add(targetLine);
     overlay(["moves", "align"], [targetLine], () => !!getState().mount?.target);
 
@@ -353,6 +359,10 @@ export default function PreflightScene({ step, marks, stops, onPickStop }: Prefl
     const alignMat = new THREE.SpriteMaterial({ map: texDone, transparent: true, depthTest: false, depthWrite: false, toneMapped: false });
     const ovAlign = overlay(["align"], [alignGroup]);
     ovAlign.mats.push({ m: alignMat, base: 1 });
+    const activeStar = new THREE.Sprite(new THREE.SpriteMaterial({ map: texOpen, depthTest: false, depthWrite: false }));
+    activeStar.scale.setScalar(0.15);
+    scene.add(activeStar);
+    const ovActiveStar = overlay(["align"], [activeStar], () => !!live.current.alignmentStar);
     let alignKey = "";
 
     // ------------------------------------------------------------ the globe
@@ -390,8 +400,19 @@ export default function PreflightScene({ step, marks, stops, onPickStop }: Prefl
     let fade = 0;
     const homeTag = tag("", () => homeEnd.clone().add(new THREE.Vector3(0, 0.06, 0)), () => ovLevel.v);
     tag("tt-dim", () => new THREE.Vector3(-0.68, baseY, 0.68), () => ovLevel.v, false, "Level plane");
-    const stopTags = live.current.stops.map((s, i) => tag("", () => stopSprites[i].position.clone().add(new THREE.Vector3(0, 0.1, 0)), () => ovStops.v, false, s.label));
-    const starTags = Array.from({ length: 8 }, (_, i) => tag("tt-dim tt-star", () => named[i]?.v ?? null, () => ovAlign.v * (named[i] ? 0.85 : 0)));
+    const stopTags = live.current.stops.map((s, i) => {
+      const label = tag("tt-stop", () => stopSprites[i].position.clone().add(new THREE.Vector3(0, 0.1, 0)), () => ovStops.v);
+      const button = document.createElement("button");
+      button.type = "button";
+      button.tabIndex = -1; // The same actions are keyboard accessible in the calibration card.
+      button.disabled = true;
+      button.textContent = s.label;
+      button.onclick = () => chooseStop(s.id);
+      label.el.replaceChildren(button);
+      return { ...label, button };
+    });
+    const starTags = Array.from({ length: 8 }, (_, i) => tag("tt-dim tt-star", () => named[i]?.v ?? null, () => ovAlign.v * (named[i] && !live.current.alignmentStar ? 0.85 : 0)));
+    const activeStarTag = tag("tt-active-star", () => activeStar.position, () => ovActiveStar.v);
     const alignTags: Tag[] = [];
     const siteTag = tag("tt-site", () => globe.labelPoint, () => {
       const toCam = gcam.position.clone().sub(globe.labelPoint);
@@ -412,6 +433,12 @@ export default function PreflightScene({ step, marks, stops, onPickStop }: Prefl
     const siteDir = new THREE.Vector3(0, 0, 1);
     const clock = () => performance.now() / 1000;
     const shotOf = (s: string) => {
+      const star = live.current.alignmentStar;
+      if (s === "align" && star) {
+        const sky = dir(star.alt, star.az);
+        const shot = alignShot(sky.x, sky.z);
+        return { ...shot, target: pivot.clone().addScaledVector(sky, 0.65).toArray() as Vec };
+      }
       if (s !== "align" || !named.length) return SHOTS[s] ?? SHOTS.connect;
       // Face the brightest labelled star and its neighbours within 70° of azimuth.
       const flat = (v: THREE.Vector3) => new THREE.Vector3(v.x, 0, v.z).normalize();
@@ -500,11 +527,12 @@ export default function PreflightScene({ step, marks, stops, onPickStop }: Prefl
     const resize = () => {
       const w = wrap.clientWidth;
       const h = wrap.clientHeight;
+      if (!w || !h) return;
       renderer.setSize(w, h, false);
       canvas.style.width = `${w}px`;
       canvas.style.height = `${h}px`;
       // On a wide screen the step's panel covers the right side: centre the picture in the free part on the left.
-      const f = w >= 900 ? 0.29 : 0.5;
+      const f = w > 900 ? 0.29 : 0.5;
       for (const c of [cam, gcam]) {
         c.aspect = w / Math.max(1, h);
         if (f !== 0.5) c.setViewOffset(w, h, (0.5 - f) * w, 0, w, h);
@@ -521,25 +549,32 @@ export default function PreflightScene({ step, marks, stops, onPickStop }: Prefl
     const ray3 = new THREE.Raycaster();
     const ndc = new THREE.Vector2();
     let hover: THREE.Sprite | null = null;
+    const chooseStop = (id: string) => {
+      if (!live.current.canPickStop || cur !== "moves" || flight) return;
+      stopTags.forEach(({ button }) => { button.disabled = true; });
+      live.current.onPickStop(id);
+    };
     const pick = (e: PointerEvent): THREE.Sprite | null => {
-      if (cur !== "moves" || ovStops.v < 0.5 || flight) return null;
+      if (!live.current.canPickStop || cur !== "moves" || ovStops.v < 0.5 || flight) return null;
       const r = canvas.getBoundingClientRect();
+      if (!r.width || !r.height) return null;
       ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       ray3.setFromCamera(ndc, cam);
       return (ray3.intersectObjects(stopSprites, false)[0]?.object as THREE.Sprite | undefined) ?? null;
     };
     let down: { x: number; y: number } | null = null;
-    const onDown = (e: PointerEvent) => (down = { x: e.clientX, y: e.clientY });
+    const onDown = (e: PointerEvent) => {
+      if (e.isPrimary && e.button === 0) down = { x: e.clientX, y: e.clientY };
+    };
     const onUp = (e: PointerEvent) => {
-      if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6) {
+      if (e.isPrimary && down && Math.hypot(e.clientX - down.x, e.clientY - down.y) < 6) {
         const hit = pick(e);
-        if (hit) live.current.onPickStop(hit.userData.stop as string);
+        if (hit) chooseStop(hit.userData.stop as string);
       }
       down = null;
     };
-    const onMove = (e: PointerEvent) => {
-      if (e.buttons) return;
-      const hit = pick(e);
+    const onCancel = () => { down = null; };
+    const setHover = (hit: THREE.Sprite | null) => {
       if (hit === hover) return;
       hover?.scale.setScalar(0.13);
       hover = hit;
@@ -547,8 +582,12 @@ export default function PreflightScene({ step, marks, stops, onPickStop }: Prefl
       canvas.style.cursor = hover ? "pointer" : "";
       dirty = true;
     };
+    const onMove = (e: PointerEvent) => {
+      if (!e.buttons) setHover(pick(e));
+    };
     canvas.addEventListener("pointerdown", onDown);
     canvas.addEventListener("pointerup", onUp);
+    canvas.addEventListener("pointercancel", onCancel);
     canvas.addEventListener("pointermove", onMove);
     let interacting = 0; // until this time the camera is moved by hand (a drag, then its damping glide)
     const grab = () => {
@@ -565,6 +604,7 @@ export default function PreflightScene({ step, marks, stops, onPickStop }: Prefl
     let dirty = true;
     let lastPose = "";
     let lastMarks = "";
+    let activeStarKey = "";
     let estop = false;
     const tmp = new THREE.Vector3();
     const target = new THREE.Vector3();
@@ -582,7 +622,6 @@ export default function PreflightScene({ step, marks, stops, onPickStop }: Prefl
           if (m.target) {
             target.copy(pivot).addScaledVector(dir(m.target.alt, m.target.az), 2.4);
             targetGeo.setFromPoints([pivot, target]);
-            targetLine.computeLineDistances();
           }
           dirty = true;
         }
@@ -619,6 +658,22 @@ export default function PreflightScene({ step, marks, stops, onPickStop }: Prefl
           });
           dirty = true;
         }
+      }
+      if (!live.current.canPickStop) setHover(null);
+      for (const { button, el } of stopTags) {
+        const disabled = !live.current.canPickStop || !!flight || cur !== "moves" || Number(el.style.opacity) < 0.75;
+        if (button.disabled !== disabled) button.disabled = disabled;
+      }
+      const star = live.current.alignmentStar;
+      const starPos = star && m?.target?.id === star.id ? m.target : star;
+      const starKey = star && starPos ? `${star.id}:${starPos.alt.toFixed(2)}:${starPos.az.toFixed(2)}` : "";
+      if (starKey !== activeStarKey) {
+        activeStarKey = starKey;
+        if (star && starPos) {
+          activeStar.position.copy(pivot).addScaledVector(dir(starPos.alt, starPos.az), 1.65);
+          setText(activeStarTag, star.name);
+        }
+        dirty = true;
       }
       const k = live.current.marks;
       const mk = ["moved-alt", "moved-az", ...live.current.stops.map((s) => `stop-${s.id}`)].map((id) => (k[id] ? 1 : 0)).join("");
@@ -668,7 +723,7 @@ export default function PreflightScene({ step, marks, stops, onPickStop }: Prefl
           continue;
         }
         tmp.copy(p).project(t.globe ? gcam : cam);
-        if (tmp.z > 1) {
+        if (tmp.z > 1 || tmp.z < -1 || !Number.isFinite(tmp.x)) {
           t.el.style.opacity = "0";
           continue;
         }
@@ -764,6 +819,7 @@ export default function PreflightScene({ step, marks, stops, onPickStop }: Prefl
       ro.disconnect();
       canvas.removeEventListener("pointerdown", onDown);
       canvas.removeEventListener("pointerup", onUp);
+      canvas.removeEventListener("pointercancel", onCancel);
       canvas.removeEventListener("pointermove", onMove);
       controls.dispose();
       gcontrols.dispose();
@@ -786,7 +842,7 @@ export default function PreflightScene({ step, marks, stops, onPickStop }: Prefl
   useEffect(() => {
     if (site) api.current?.setSite(site.latitude, site.longitude, site.name);
   }, [site?.latitude, site?.longitude, site?.name, failed]);
-  useEffect(() => api.current?.go(step), [step, failed]);
+  useEffect(() => api.current?.go(step), [step, focusStarId, failed]);
 
   if (failed)
     return (

@@ -7,7 +7,7 @@ import { type AlignSuggestion, arcText, centringOffset, nextStarIndex, suspectPo
 import { command, isController, select, simNow, toast, useStore } from "../store";
 
 /** `pad`: movement keys to show under the "centre the star" step, where the Move pad is not on screen. */
-export function AlignWizard({ pad, startLabel = "Align with stars (guided)", motionBlocked = false }: { pad?: ReactNode; startLabel?: string; motionBlocked?: boolean }) {
+export function AlignWizard({ pad }: { pad?: ReactNode }) {
   const mount = useStore((s) => s.mount);
   const ctl = useStore((s) => isController(s));
   const simulated = useStore((s) => !!s.config?.capabilities.simulated);
@@ -77,7 +77,7 @@ export function AlignWizard({ pad, startLabel = "Align with stars (guided)", mot
       <div className="wiz">
         <div className="wiz-start">
           <button className="primary" disabled={!ctl || phase === "loading"} onClick={start} title={ctl ? undefined : "Take control to align the mount"}>
-            {phase === "loading" ? "Choosing stars…" : startLabel}
+            {phase === "loading" ? "Choosing stars…" : "Align with stars (guided)"}
           </button>
           <label>
             Stars{" "}
@@ -142,7 +142,7 @@ export function AlignWizard({ pad, startLabel = "Align with stars (guided)", mot
   const slewing = here && mode === "slewing";
   // A GoTo that has all but arrived (inside half a degree) is close enough to centre by hand and Sync.
   const nearly = mount?.tracking_error != null && mount.tracking_error < 0.5;
-  const canSync = ctl && !motionBlocked && here && (!slewing || nearly) && (mode === "tracking" || mode === "manual" || mode === "idle" || mode === "slewing");
+  const canSync = ctl && here && (!slewing || nearly) && (mode === "tracking" || mode === "manual" || mode === "idle" || mode === "slewing");
   const offset = simulated && here ? centringOffset(mount?.driver.truth ?? null, target ?? null) : null;
   return (
     <div className="wiz">
@@ -182,7 +182,7 @@ export function AlignWizard({ pad, startLabel = "Align with stars (guided)", mot
           <p>
             <b>1.</b> Send the mount to {cur.name}.
           </p>
-          <button className={here ? "" : "primary"} disabled={!ctl || motionBlocked || slewing} onClick={() => command("goto", { target: cur.id, track: true })}>
+          <button className={here ? "" : "primary"} disabled={!ctl || slewing} onClick={() => command("goto", { target: cur.id, track: true })}>
             {slewing ? "Slewing…" : here ? "Go there again" : `Go to ${cur.name.split(" (")[0]}`}
           </button>
           <p>

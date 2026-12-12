@@ -244,7 +244,7 @@ export function AlignmentPanel() {
 }
 
 /** The alignment controls, shared by the control column and the preflight check. `summary`: also list the fitted model. */
-export function AlignmentTools({ pad, summary, startLabel, motionBlocked }: { pad?: ReactNode; summary?: boolean; startLabel?: string; motionBlocked?: boolean }) {
+export function AlignmentTools({ pad, summary }: { pad?: ReactNode; summary?: boolean }) {
   const model = useStore((s) => s.mount?.pointing_model);
   const ctl = useStore((s) => isController(s));
   const solver = useStore((s) => !!s.config?.plate_solver && !!s.config?.capabilities.simulated);
@@ -255,7 +255,7 @@ export function AlignmentTools({ pad, summary, startLabel, motionBlocked }: { pa
   const arc = (deg: number | null) => (deg == null ? "—" : deg < 1 / 60 ? `${(deg * 3600).toFixed(0)}″` : `${(deg * 60).toFixed(1)}′`);
   return (
     <>
-      <AlignWizard pad={pad} startLabel={startLabel} motionBlocked={motionBlocked} />
+      <AlignWizard pad={pad} />
       {n > 0 && (
         <>
           {summary && (
