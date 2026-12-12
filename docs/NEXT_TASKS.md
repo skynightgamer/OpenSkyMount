@@ -2,9 +2,10 @@
 
 0000. Preflight follow-ups: try the sequential calibration and one-star-at-a-time alignment with first-time and returning
    operators. Walk through the preflight check on a real mount (wording of the level/balance/backlash
-   steps, the direction check on hardware, whether the range stops suit a real cable run) and on a real phone; audit it with
-   a screen reader (focus moves to each step's heading); let the backlash step measure the slack itself (nudge, watch the
-   encoder) instead of a manual tick; a per-site option to choose the range-test positions; check the monochrome palette in
+   steps, the direction check on hardware, whether the range stops suit a real cable run) and on a real phone with
+   browser bars visible. Check that focus moves to each step's heading with a screen reader. Let the backlash step
+   measure the slack itself (nudge, watch the encoder) instead of a manual tick. Add a per-site option to choose the
+   range-test positions. Check the monochrome palette in
    Night mode and in bright daylight on a phone screen. 3D stage (D61): frame rate and battery on a real phone and a
    low-end laptop (60 frames/s in headless Chrome on a Mac); whether the camera shots suit other payloads (sized for the
    phone and the small telescope); show the Moon and planets in the stage's sky; let the globe's site pin be dragged to

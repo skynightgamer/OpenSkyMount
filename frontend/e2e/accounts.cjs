@@ -27,6 +27,14 @@ async function assertStationFits(page, station) {
   if (overflow > 4) throw new Error(`${station} scrolls by ${overflow}px on a short phone view`);
 }
 
+async function assertPhoneFooter(page) {
+  const gap = await page.locator(".tour").evaluate((el) => {
+    const footer = el.querySelector(".tour-foot");
+    return el.getBoundingClientRect().bottom - footer.getBoundingClientRect().bottom;
+  });
+  if (Math.abs(gap) > 2) throw new Error(`phone layout leaves ${gap}px below the preflight footer`);
+}
+
 (async () => {
   const browser = await chromium.launch();
   const errors = [];
@@ -70,8 +78,15 @@ async function assertStationFits(page, station) {
   const cardBottom = await phoneTour.locator(".tour-panel").evaluate((el) => el.getBoundingClientRect().bottom);
   const continueTop = (await phoneTour.getByRole("button", { name: "Continue", exact: true }).boundingBox()).y;
   if (continueTop - cardBottom > 25) throw new Error("mobile Continue is separated from the Connect cards");
+  await assertPhoneFooter(phone);
+  await phone.setViewportSize({ width: 488, height: 916 });
+  await assertPhoneFooter(phone);
+  await assertStationFits(phone, "Connect in a tall narrow window");
+  if (shots) await phone.screenshot({ path: `${shots}/preflight-connect-tall.png`, animations: "disabled" });
+  await phone.setViewportSize({ width: 375, height: 667 });
   await phoneTour.getByRole("button", { name: "Continue", exact: true }).click();
   await phone.getByRole("heading", { name: "Know how to stop" }).waitFor();
+  await assertPhoneFooter(phone);
   await assertStationFits(phone, "Safety");
   await phone.getByRole("button", { name: "Continue", exact: true }).click();
   await phone.getByText("Latitude", { exact: true }).waitFor();
@@ -86,6 +101,7 @@ async function assertStationFits(page, station) {
   const phoneReady = phone.getByRole("dialog", { name: "Review preflight" });
   await phoneReady.getByRole("button", { name: /^Connect\s*Other operator/ }).waitFor();
   await phoneReady.getByRole("button", { name: "E-STOP", exact: true }).waitFor();
+  await assertPhoneFooter(phone);
   if (shots) await phone.screenshot({ path: `${shots}/preflight-phone.png`, animations: "disabled" });
   await phoneReady.getByRole("button", { name: "Exit preflight" }).click();
   await phone.locator(".tour").waitFor({ state: "detached" });

@@ -769,13 +769,13 @@ button.big { min-height: 48px; padding: 0 22px; font-size: 15px; border-radius: 
 .tour-foot .big { min-width: 150px; }
 @media (max-width: 900px) {
   .tour {
-    --tour-stage-height: clamp(90px, 21dvh, 185px);
-    grid-template-rows: auto var(--tour-stage-height) minmax(0, 1fr);
+    --tour-stage-min: clamp(90px, 21dvh, 185px);
+    grid-template-rows: auto minmax(var(--tour-stage-min), 1fr) minmax(0, max-content);
   }
   .tour:is([data-step="safety"], [data-step="level"], [data-step="moves"], [data-step="align"]) {
-    --tour-stage-height: clamp(74px, 16dvh, 135px);
+    --tour-stage-min: clamp(74px, 16dvh, 135px);
   }
-  .tour[data-step="site"] { --tour-stage-height: clamp(82px, 18dvh, 155px); }
+  .tour[data-step="site"] { --tour-stage-min: clamp(82px, 18dvh, 155px); }
   .tour-top { grid-row: 1; padding: 8px 14px 4px; gap: 8px; background: #000; }
   .tour-stage { position: relative; inset: auto; grid-row: 2; }
   .tour-stage::after { background: linear-gradient(rgb(0 0 0 / 0) 70%, rgb(0 0 0 / 0.7)); }
@@ -825,7 +825,7 @@ button.big { min-height: 48px; padding: 0 22px; font-size: 15px; border-radius: 
 }
 @media (max-width: 900px) and (max-height: 620px) {
   .tour:is([data-step="safety"], [data-step="site"], [data-step="level"], [data-step="moves"], [data-step="align"]) {
-    --tour-stage-height: 74px;
+    --tour-stage-min: 74px;
   }
 }
 

@@ -1,5 +1,7 @@
 # Progress
 
+Update on 2026-12-12 (`codex/preflight-flow`): on narrow screens the 3D view fills the space above the station cards. Navigation stays alongside the cards at the bottom of the viewport, and long cards scroll independently.
+
 Update on 2026-12-12 (`codex/preflight-flow`): phone navigation now follows the cards, with a smaller E-STOP pill and a 44 px touch target. Site & time displays the observing time to the minute. Calibration runs through direction, cable range, tracking and backlash in order, with one active range stop at a time. Removed the curved calibration arrows and shortened the camera transitions.
 
 Update on 2026-12-12 (`codex/preflight-flow`): restored the original Site & time readouts without the acknowledgement checkbox. Removed the footer ruler, brought navigation up beneath the cards on desktop, and reduced the 3D stage height on small screens. Range targets respond only when their actions are available, with inline feedback in the calibration card. Preflight alignment now guides one star at a time through the 3D marker, slew, centring reticle and Sync.

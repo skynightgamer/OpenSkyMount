@@ -1,5 +1,7 @@
 # Test results
 
+2026-12-12 narrow preflight layout: Chrome measured zero pixels below the footer at 488 × 916. At 375 × 667, an expanded connection card scrolled with Continue still visible. The preflight browser test checks the footer position at both sizes.
+
 2026-12-12 phone and calibration polish: the production build and Chrome preflight/accounts scenario passed. At 375 × 667 the test checks that Continue sits beneath the Connect cards, the E-STOP pill is smaller and the site clock displays minutes. It navigates all four calibration checks forward and backward, selects the first cable stop in 3D and verifies that the next stop appears after arrival. The scenario also completes the three-star alignment in the simulator.
 
 2026-12-12 preflight refinement: `scripts/test.sh` passed with 205 backend tests, 8 optional skips and 117 frontend unit tests. The production build and the focused Chrome preflight and accounts scenario passed. At 375 × 667, Safety, Site & time, calibration direction and alignment centring fit without scrolling. The browser test selects a range stop from the 3D stage, confirms that the other stops are disabled during the slew and completes all three alignment stars before entering Ready. The desktop scenario checks for browser page and WebGL errors. Verification used the simulator and fake drivers.
