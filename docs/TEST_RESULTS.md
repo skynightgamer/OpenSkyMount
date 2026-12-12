@@ -1,5 +1,7 @@
 # Test results
 
+2026-12-12 preflight startup: Chrome reproduced the workspace flash on the original build. The preflight browser test now verifies full opacity as soon as the screen mounts. The updated build passed the preflight and accounts scenario, including exit and startup with preflight disabled.
+
 2026-12-12 press-and-hold calibration: the Chrome regression holds each arrow at 375 × 667, checks that the direction card stays the same size, and verifies that the simulator returns to Idle on release. The cable range check still offers Stop during the automatic slew.
 
 2026-12-12 narrow preflight layout: Chrome measured zero pixels below the footer at 488 × 916. At 375 × 667, an expanded connection card scrolled with Continue still visible. The preflight browser test checks the footer position at both sizes.

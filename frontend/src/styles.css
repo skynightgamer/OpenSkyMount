@@ -586,7 +586,7 @@ button.big { min-height: 48px; padding: 0 22px; font-size: 15px; border-radius: 
 /* ---- preflight check (D60): full-screen startup tour, flight-deck style ---- */
 .tour {
   position: fixed; inset: 0; z-index: 70; display: grid; grid-template-rows: auto minmax(0, 1fr); grid-template-columns: minmax(0, 1fr); overflow: hidden;
-  background: #000; color: var(--text); animation: fade-in 0.18s ease-out;
+  background: #000; color: var(--text);
 }
 .tour[data-state="closing"] { pointer-events: none; animation: fade-out 0.32s ease-in both; }
 .tour[data-state="closing"] .tour-main { animation: tour-out 0.32s ease-in both; }

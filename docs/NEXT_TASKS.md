@@ -51,6 +51,7 @@
 
 ## Completed follow-ups
 
+- Fixed the workspace flash on startup and added a browser check for preflight's first frame.
 - Simplified preflight navigation, added inline site editing, and organized the existing home, calibration and alignment controls as guided actions.
 - Cleared the five npm audit findings by upgrading Vite and Vitest, and audited the updated Python environments.
 - Fixed the idle simulator's blinking mount crosshair and added a browser regression at maximum sky-map zoom-out.

@@ -50,9 +50,21 @@ async function assertPhoneFooter(page) {
   });
 
   // 1. Every visit opens the preflight check: connect, practise E-STOP, then hand over to the setup guide.
+  await page.addInitScript(() => {
+    const observer = new MutationObserver(() => {
+      const preflight = document.querySelector(".tour");
+      if (!preflight) return;
+      window.firstPreflightOpacity = getComputedStyle(preflight).opacity;
+      observer.disconnect();
+    });
+    observer.observe(document, { childList: true, subtree: true });
+  });
   await page.goto(base);
   const tour = page.getByRole("dialog", { name: "Connect your telescope" });
   await tour.waitFor();
+  if (await page.evaluate(() => window.firstPreflightOpacity) !== "1") {
+    throw new Error("preflight lets the workspace show through when it first appears");
+  }
   if (await tour.locator(".tour-ruler").count()) throw new Error("the footer still has a progress ruler");
   await tour.getByText("Continue to take control").waitFor();
   if (shots) await page.screenshot({ path: `${shots}/preflight.png` });

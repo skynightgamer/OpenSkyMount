@@ -1,5 +1,7 @@
 # Progress
 
+Update on 2026-12-12 (`codex/preflight-flow`): preflight covers the workspace from its first frame. The workspace appears when the operator exits preflight or opens the app with startup preflight disabled.
+
 Update on 2026-12-12 (`codex/preflight-flow`): holding a calibration arrow keeps the card the same size. Direction confirmation appears after release, and Stop is available for automatic slews and tracking.
 
 Update on 2026-12-12 (`codex/preflight-flow`): on narrow screens the 3D view fills the space above the station cards. Navigation stays alongside the cards at the bottom of the viewport, and long cards scroll independently.
