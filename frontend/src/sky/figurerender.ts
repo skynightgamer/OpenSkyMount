@@ -5,7 +5,7 @@ import { angleDeg, figureNightFactor, MESH, type FigureMesh } from "./figures";
 import { mulMV, project, type Basis, type Mat3, type Vec3 } from "./projection";
 
 /** Opacity of the art: most figures sit back, the one the view is centred on comes forward. */
-export const FIGURE_ALPHA = { rest: 0.3, focus: 0.62 };
+export const FIGURE_ALPHA = { rest: 0.09, focus: 0.45 };
 
 // ---------------------------------------------------------------- picture loading
 const images = new Map<string, HTMLImageElement | "loading" | "failed">();

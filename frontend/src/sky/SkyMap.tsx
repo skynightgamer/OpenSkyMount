@@ -6,6 +6,9 @@ import {
   altazToVec,
   basis,
   bvColor,
+  HALO_MAG,
+  starAlpha,
+  starRadius,
   DEG,
   mulMtV,
   mulMV,
@@ -620,6 +623,10 @@ function extinction(alt: number): number {
   return 0.25 * (airmass - 1);
 }
 
+/** Deep-sky symbols: at fields this wide or wider, only objects at least this bright are drawn. */
+const DSO_ALL_FOV = 65;
+const DSO_WIDE_MAG = 5;
+
 /** Chart symbol for a deep-sky object type (common atlas conventions). */
 function dsoSymbol(ctx: CanvasRenderingContext2D, type: string, x: number, y: number) {
   const t = type.toLowerCase();
@@ -696,11 +703,11 @@ function renderSky(
 
   if (fr && cat && m) {
     const limitMag =
-      sunAlt > 0 ? 1.0 : sunAlt > -6 ? 2.5 : view.fov > 120 ? 5.0 : view.fov > 60 ? 5.5 : view.fov > FAINT_FOV ? 6.5 : view.fov > 15 ? 7.3 : 8.0;
+      sunAlt > 0 ? 1.0 : sunAlt > -6 ? 2.5 : view.fov > 120 ? 5.5 : view.fov > FAINT_FOV ? 6.5 : view.fov > 15 ? 7.3 : 8.0;
     if (view.fov <= FAINT_FOV && sunAlt < -6) requestFaint();
 
     if (layers.equatorial) {
-      ctx.strokeStyle = "rgba(90,160,255,0.2)";
+      ctx.strokeStyle = "rgba(90,160,255,0.14)";
       ctx.lineWidth = 1;
       for (let ra = 0; ra < 360; ra += 30) {
         const pts: Vec3[] = [];
@@ -710,7 +717,7 @@ function renderSky(
       for (let dec = -75; dec <= 75; dec += 15) {
         const pts: Vec3[] = [];
         for (let ra = 0; ra <= 360; ra += 3) pts.push(mulMV(m, radecToVec(ra, dec)));
-        ctx.strokeStyle = dec === 0 ? "rgba(90,160,255,0.42)" : "rgba(90,160,255,0.2)";
+        ctx.strokeStyle = dec === 0 ? "rgba(90,160,255,0.32)" : "rgba(90,160,255,0.14)";
         polyline(ctx, b, pts, maxJump);
       }
     }
@@ -744,7 +751,7 @@ function renderSky(
     }
 
     if (layers.constellations) {
-      ctx.strokeStyle = "rgba(125,165,225,0.34)";
+      ctx.strokeStyle = "rgba(125,165,225,0.2)";
       ctx.lineWidth = 1;
       ctx.lineCap = "round";
       const gap = view.fov < 40 ? 6 : 4;
@@ -752,7 +759,7 @@ function renderSky(
       for (const c of cat.lines) for (const seg of c.vecs) stickFigure(ctx, b, seg.map((v) => mulMV(m, v)), maxJump, gap);
       ctx.stroke();
       if (layers.labels && view.fov < 150) {
-        ctx.fillStyle = "rgba(150,172,210,0.5)";
+        ctx.fillStyle = "rgba(150,172,210,0.38)";
         ctx.font = "italic 11px system-ui, sans-serif";
         ctx.textAlign = "center";
         const sub = view.fov < 80; // zoomed in enough to have room for the English name under the Latin one
@@ -773,8 +780,10 @@ function renderSky(
       ctx.lineWidth = 1.1;
       ctx.font = "10px system-ui, sans-serif";
       ctx.textAlign = "left";
+      // Wide fields show only the naked-eye showpieces, so the symbols don't compete with the stars.
+      const dsoLimit = view.fov >= DSO_ALL_FOV ? DSO_WIDE_MAG : limitMag + 3;
       for (const d of cat.dsos) {
-        if ((d.mag ?? 9) > limitMag + 3) continue;
+        if ((d.mag ?? 9) > dsoLimit && selId !== "dso:" + d.id) continue;
         const p = project(b, mulMV(m, d.v), 0);
         if (!p || p[0] < -10 || p[0] > w + 10 || p[1] < -10 || p[1] > h + 10) continue;
         dsoSymbol(ctx, d.type, p[0], p[1]);
@@ -814,19 +823,30 @@ function renderSky(
         const alt = Math.asin(Math.max(-1, Math.min(1, v[2]))) / DEG;
         const mag = s[3] + extinction(alt);
         if (mag > limitMag + 0.3 && s[3] > 2) continue;
-        const r = Math.max(0.55, (6.9 - mag) * 0.38 + zoomBoost);
+        const r = starRadius(mag) + zoomBoost;
         const below = v[2] < 0 ? 0.35 : 1;
-        const faint = mag > 6.5 ? 0.55 + (0.3 * (8 - mag)) / 1.5 : mag > 5 ? 0.75 + 0.25 * (6.5 - mag) / 1.5 : 1;
-        const color = bvColor(s[4]);
-        ctx.globalAlpha = Math.max(0.15, below * faint);
+        // Low stars are reddened as well as dimmed: B−V grows by about 0.12 per airmass (half the V extinction).
+        const color = bvColor(s[4] + 0.5 * extinction(alt));
+        const alpha = Math.max(0.15, below * starAlpha(mag));
+        ctx.globalAlpha = alpha;
         if (r > 1.25 && !day) {
+          if (mag < HALO_MAG) {
+            // A wide faint halo sets the few brightest stars apart.
+            const halo = 3 * (r / SPRITE_CORE);
+            ctx.globalAlpha = alpha * Math.min(0.45, 0.16 * (HALO_MAG - mag));
+            ctx.drawImage(glowSprite(color), p[0] - halo, p[1] - halo, 2 * halo, 2 * halo);
+            ctx.globalAlpha = alpha;
+          }
           const hs = r / SPRITE_CORE;
           ctx.drawImage(glowSprite(color), p[0] - hs, p[1] - hs, 2 * hs, 2 * hs);
         } else {
           ctx.fillStyle = color;
-          ctx.beginPath();
-          ctx.arc(p[0], p[1], r, 0, Math.PI * 2);
-          ctx.fill();
+          if (r < 0.8) ctx.fillRect(p[0] - r, p[1] - r, 1.8 * r, 1.8 * r); // cheaper than an arc, same look
+          else {
+            ctx.beginPath();
+            ctx.arc(p[0], p[1], r, 0, Math.PI * 2);
+            ctx.fill();
+          }
         }
         if (layers.labels && s[5] && selId !== "hip:" + s[0] && (s[3] < 1.6 || (view.fov < 60 && s[3] < 3.5) || (view.fov < 20 && s[3] < 6.5))) {
           labels.push([s[5], p[0] + r + 3, p[1] + 3]);
@@ -897,7 +917,7 @@ function renderSky(
   drawTerrain(ctx, b, w, h, sunAlt, layers.landscape, maxJump, view.fov);
 
   if (layers.altaz) {
-    ctx.strokeStyle = "rgba(255,200,120,0.18)";
+    ctx.strokeStyle = "rgba(255,200,120,0.09)";
     ctx.lineWidth = 1;
     for (let alt = 15; alt < 90; alt += 15) {
       const pts: Vec3[] = [];

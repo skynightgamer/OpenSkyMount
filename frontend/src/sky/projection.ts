@@ -119,14 +119,41 @@ export function separationDeg(a: Vec3, b: Vec3): number {
   return Math.atan2(Math.hypot(cx, cy, cz), a[0] * b[0] + a[1] * b[1] + a[2] * b[2]) / DEG;
 }
 
-/** Approximate star colour from B-V index. */
+// Star colour anchors [B−V, r, g, b], slightly more saturated than the eye sees so the differences show.
+const BV_STOPS = [
+  [-0.3, 155, 184, 255],
+  [0.0, 188, 207, 255],
+  [0.3, 228, 235, 255],
+  [0.6, 255, 246, 236],
+  [0.8, 255, 233, 196],
+  [1.15, 255, 208, 151],
+  [1.4, 255, 189, 124],
+  [2.0, 255, 160, 94],
+];
+
+/** Approximate star colour from B-V index, interpolated in 0.1 steps (keeps the glow sprite cache small). */
 export function bvColor(bv: number): string {
-  if (bv < 0) return "#a9c6ff";
-  if (bv < 0.3) return "#d6e2ff";
-  if (bv < 0.6) return "#fbf8ff";
-  if (bv < 1.0) return "#fff1d6";
-  if (bv < 1.4) return "#ffd9a8";
-  return "#ffbf86";
+  const x = Math.max(-0.3, Math.min(2, Math.round(bv * 10) / 10));
+  let i = 1;
+  while (i < BV_STOPS.length - 1 && x > BV_STOPS[i][0]) i++;
+  const a = BV_STOPS[i - 1];
+  const b = BV_STOPS[i];
+  const t = (x - a[0]) / (b[0] - a[0]);
+  const hex = (k: number) => Math.round(a[k] + (b[k] - a[k]) * t).toString(16).padStart(2, "0");
+  return "#" + hex(1) + hex(2) + hex(3);
+}
+
+/** Stars brighter than this magnitude get an extra wide halo. */
+export const HALO_MAG = 1.5;
+
+/** Star disc radius in px. Grows geometrically toward bright stars, so they stand out from the faint field. */
+export function starRadius(mag: number): number {
+  return Math.max(0.5, 0.6 * Math.pow(10, 0.12 * (6 - mag)));
+}
+
+/** Star opacity: full down to magnitude 3, fading toward the limit. */
+export function starAlpha(mag: number): number {
+  return Math.max(0.35, Math.min(1, 1 - 0.13 * (mag - 3)));
 }
 
 export function formatRA(deg: number): string {

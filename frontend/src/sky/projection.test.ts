@@ -3,6 +3,9 @@ import {
   advanceMatrix,
   altazToVec,
   basis,
+  bvColor,
+  starAlpha,
+  starRadius,
   formatDMS,
   formatRA,
   project,
@@ -68,5 +71,25 @@ describe("projection", () => {
   it("formats coordinates", () => {
     expect(formatRA(101.2872)).toBe("06h 45m 08.9s");
     expect(formatDMS(-16.7161)).toBe("−16° 42′ 58″");
+  });
+});
+
+describe("star appearance", () => {
+  const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+
+  it("colours run from blue-white to orange with B-V", () => {
+    const hot = rgb(bvColor(-0.2));
+    const cool = rgb(bvColor(1.6));
+    expect(hot[2]).toBeGreaterThan(hot[0]);
+    expect(cool[0]).toBeGreaterThan(cool[2]);
+    for (const bv of [-1, 0.45, 3]) expect(bvColor(bv)).toMatch(/^#[0-9a-f]{6}$/);
+  });
+
+  it("brighter stars are drawn larger and more opaque", () => {
+    for (let m = -1; m < 8; m += 0.5) {
+      expect(starRadius(m)).toBeGreaterThanOrEqual(starRadius(m + 0.5));
+      expect(starAlpha(m)).toBeGreaterThanOrEqual(starAlpha(m + 0.5));
+    }
+    expect(starRadius(-1.4) / starRadius(5)).toBeGreaterThan(4);
   });
 });

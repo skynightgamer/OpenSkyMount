@@ -1,5 +1,7 @@
 # Progress
 
+Update on 2026-12-12 (`codex/preflight-flow`): clearer night sky (D62). Constellation art, lines and grids sit back, wide fields show only the brightest Messier objects, stars span a wider range of size and colour (magnitude 6.5 at 100°), low stars redden, and the horizon glow lifts the skyline. The Milky Way map is unchanged.
+
 Update on 2026-12-12 (`codex/preflight-flow`): preflight covers the workspace from its first frame. The workspace appears when the operator exits preflight or opens the app with startup preflight disabled.
 
 Update on 2026-12-12 (`codex/preflight-flow`): holding a calibration arrow keeps the card the same size. Direction confirmation appears after release, and Stop is available for automatic slews and tracking.

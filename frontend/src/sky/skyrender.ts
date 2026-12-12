@@ -56,9 +56,10 @@ export function skyShader(l: SkyLight): SkyShader {
     const h3 = h * h * h;
     const oneMinusCosS = 1 - (vx * sx + vy * sy + vz * sz);
     // Night: almost black zenith, faint grey-blue glow toward the horizon (airglow / distant light).
-    let r = 3 + 17 * h3;
-    let g = 5 + 21 * h3;
-    let b = 11 + 27 * h3;
+    // The glow is strong enough for the landscape silhouette to read against it.
+    let r = 3 + 23 * h3;
+    let g = 5 + 30 * h3;
+    let b = 11 + 40 * h3;
     if (glowF > 0) {
       const d = (alt - 12) / 10;
       const band = glowF * Math.exp(-d * d);
