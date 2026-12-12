@@ -1,7 +1,6 @@
 # Next tasks (ordered)
 
-00000. Night sky follow-ups: replace the Milky Way map with a brightness image (NASA SVS Deep Star Maps 2020, check the
-   credit and reuse terms) and sample it more finely; measure map redraw time on a phone now that more stars are drawn.
+00000. Night sky follow-ups: decide whether a non-commercial asset (the Gaia-based Milky Way map, D63) is acceptable; measure map redraw time on a phone now that more stars are drawn.
 
 0000. Preflight follow-ups: try the sequential calibration and one-star-at-a-time alignment with first-time and returning
    operators. Walk through the preflight check on a real mount (wording of the level/balance/backlash

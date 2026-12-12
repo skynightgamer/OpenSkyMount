@@ -1,6 +1,6 @@
 // Sky-map look: sky background (twilight/day colours, horizon glow, moonlight), Milky Way, glow sprites, Moon phase.
-// Everything here is cosmetic. Positions come from the catalog / backend; the Milky Way map is the Milky Way Outline
-// Catalog (J. R. Vieira, via d3-celestial) rasterised by scripts/build_milkyway.py.
+// Everything here is cosmetic. Positions come from the catalog / backend; the Milky Way map is NASA SVS "Deep Star
+// Maps 2020" (from Gaia DR2, non-commercial licence), converted by scripts/build_milkyway.py.
 import mwUrl from "./milkyway.png";
 import { DEG, type Basis, type Mat3, type Vec3 } from "./projection";
 
@@ -110,7 +110,7 @@ export function skyColor(v: Vec3, alt: number, l: SkyLight, out: RGB): RGB {
 export interface MwMap {
   w: number;
   h: number;
-  data: Uint8Array; // one byte per cell, 0..255
+  data: Uint8Array; // three bytes (RGB, 0..255) per cell
 }
 
 let mwMap: MwMap | null = null;
@@ -126,8 +126,8 @@ export function getMilkyWay(): MwMap | null {
       const g = c.getContext("2d", { willReadFrequently: true })!;
       g.drawImage(img, 0, 0);
       const px = g.getImageData(0, 0, c.width, c.height).data;
-      const data = new Uint8Array(c.width * c.height);
-      for (let i = 0; i < data.length; i++) data[i] = px[i * 4];
+      const data = new Uint8Array(c.width * c.height * 3);
+      for (let i = 0; i < c.width * c.height; i++) data.set(px.subarray(i * 4, i * 4 + 3), i * 3);
       mwMap = { w: c.width, h: c.height, data };
     };
     img.onerror = () => (mwRequested = false);
@@ -136,8 +136,8 @@ export function getMilkyWay(): MwMap | null {
   return mwMap;
 }
 
-/** Bilinear sample (0..1) of an equirectangular RA/Dec map at J2000 RA/Dec in degrees; RA wraps. */
-export function sampleMap(m: MwMap, raDeg: number, decDeg: number): number {
+/** Bilinear sample (RGB, 0..1) of an equirectangular RA/Dec map at J2000 RA/Dec in degrees; RA wraps. */
+export function sampleMap(m: MwMap, raDeg: number, decDeg: number, out: RGB): RGB {
   const fx = (((raDeg % 360) + 360) % 360) * (m.w / 360) - 0.5;
   const fy = (90 - decDeg) * (m.h / 180) - 0.5;
   const x0 = Math.floor(fx);
@@ -148,15 +148,21 @@ export function sampleMap(m: MwMap, raDeg: number, decDeg: number): number {
   const xa = ((x0 % m.w) + m.w) % m.w;
   const xb = (xa + 1) % m.w;
   const d = m.data;
-  const top = d[y0 * m.w + xa] * (1 - tx) + d[y0 * m.w + xb] * tx;
-  const bot = d[y1 * m.w + xa] * (1 - tx) + d[y1 * m.w + xb] * tx;
-  return (top * (1 - ty) + bot * ty) / 255;
+  for (let c = 0; c < 3; c++) {
+    const top = d[(y0 * m.w + xa) * 3 + c] * (1 - tx) + d[(y0 * m.w + xb) * 3 + c] * tx;
+    const bot = d[(y1 * m.w + xa) * 3 + c] * (1 - tx) + d[(y1 * m.w + xb) * 3 + c] * tx;
+    out[c] = (top * (1 - ty) + bot * ty) / 255;
+  }
+  return out;
 }
 
 // ------------------------------------------------------------------ background raster
-/** CSS pixels per background sample: 4, coarser on large canvases (about 10k samples at most, ~3 ms). */
-function cellSize(w: number, h: number): number {
-  return Math.max(4, Math.ceil(Math.sqrt((w * h) / 10000)));
+/** Brightness added by a full-scale Milky Way map cell (0..255 units). */
+const MW_GAIN = 120;
+
+/** CSS pixels per background sample. Finer with the Milky Way on, so that its dust lanes survive the upscaling. */
+function cellSize(w: number, h: number, detailed: boolean): number {
+  return Math.max(detailed ? 3 : 4, Math.ceil(Math.sqrt((w * h) / (detailed ? 20000 : 10000))));
 }
 let bgCanvas: HTMLCanvasElement | null = null;
 let bgKey = "";
@@ -175,11 +181,11 @@ export function drawSkyBackground(
   milkyWay: boolean,
   timeKey: number,
 ) {
-  const CELL = cellSize(w, h);
-  const gw = Math.ceil(w / CELL) + 1;
-  const gh = Math.ceil(h / CELL) + 1;
   const mw = milkyWay && m ? getMilkyWay() : null;
   const mwVis = mw ? milkyWayVisibility(light) : 0;
+  const CELL = cellSize(w, h, mwVis > 0);
+  const gw = Math.ceil(w / CELL) + 1;
+  const gh = Math.ceil(h / CELL) + 1;
   const key = [CELL, gw, gh, b.f.join(","), b.scale.toFixed(4), light.sunAlt.toFixed(1), light.moonAlt.toFixed(0), mwVis > 0 ? 1 : 0, !!mw, timeKey].join("|");
   if (!bgCanvas) bgCanvas = document.createElement("canvas");
   if (key !== bgKey) {
@@ -193,6 +199,7 @@ export function drawSkyBackground(
     const px = img.data;
     const col: RGB = [0, 0, 0];
     const shade = skyShader(light);
+    const band: RGB = [0, 0, 0];
     for (let j = 0; j < gh; j++) {
       const Y = -(j * CELL - b.cy) / b.scale;
       for (let i = 0; i < gw; i++) {
@@ -221,15 +228,12 @@ export function drawSkyBackground(
           const ez = m[0][2] * vx + m[1][2] * vy + m[2][2] * vz;
           const ra = Math.atan2(ey, ex) / DEG;
           const dec = Math.asin(Math.max(-1, Math.min(1, ez))) / DEG;
-          const s = sampleMap(mw, ra, dec);
-          if (s > 0.004) {
-            // Extinction toward the horizon; a soft curve so faint outer levels still show.
-            const ext = smoothstep(-1, 25, alt);
-            const k = Math.pow(s, 0.6) * mwVis * ext;
-            col[0] += 72 * k;
-            col[1] += 70 * k;
-            col[2] += 78 * k;
-          }
+          sampleMap(mw, ra, dec, band);
+          // Extinction toward the horizon.
+          const k = MW_GAIN * mwVis * smoothstep(-1, 25, alt);
+          col[0] += band[0] * k;
+          col[1] += band[1] * k;
+          col[2] += band[2] * k;
         }
         const o = (j * gw + i) * 4;
         px[o] = col[0];

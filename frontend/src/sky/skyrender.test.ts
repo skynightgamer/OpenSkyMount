@@ -4,8 +4,8 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { altazToVec, basis, project, radecToVec, type Vec3 } from "./projection";
 import { limbAngle, milkyWayVisibility, sampleMap, skyColor, type MwMap, type RGB, type SkyLight } from "./skyrender";
 
-/** Minimal PNG decoder for the 8-bit greyscale, non-interlaced Milky Way map . */
-async function decodeGreyPng(path: string): Promise<MwMap> {
+/** Minimal PNG decoder for the 8-bit RGB, non-interlaced Milky Way map. */
+async function decodeRgbPng(path: string): Promise<MwMap> {
   const buf = new Uint8Array(readFileSync(path));
   const dv = new DataView(buf.buffer);
   let off = 8;
@@ -19,20 +19,21 @@ async function decodeGreyPng(path: string): Promise<MwMap> {
     if (type === "IHDR") {
       w = dv.getUint32(off + 8);
       h = dv.getUint32(off + 12);
-      expect([data[8], data[9], data[12]]).toEqual([8, 0, 0]); // 8-bit, greyscale, not interlaced
+      expect([data[8], data[9], data[12]]).toEqual([8, 2, 0]); // 8-bit, RGB, not interlaced
     } else if (type === "IDAT") idat.push(data);
     off += 12 + len;
   }
   const stream = new Blob(idat).stream().pipeThrough(new DecompressionStream("deflate"));
   const raw = new Uint8Array(await new Response(stream).arrayBuffer());
-  const out = new Uint8Array(w * h);
+  const n = w * 3;
+  const out = new Uint8Array(n * h);
   for (let y = 0; y < h; y++) {
-    const f = raw[y * (w + 1)];
-    for (let x = 0; x < w; x++) {
-      const v = raw[y * (w + 1) + 1 + x];
-      const a = x > 0 ? out[y * w + x - 1] : 0;
-      const b = y > 0 ? out[(y - 1) * w + x] : 0;
-      const c = x > 0 && y > 0 ? out[(y - 1) * w + x - 1] : 0;
+    const f = raw[y * (n + 1)];
+    for (let x = 0; x < n; x++) {
+      const v = raw[y * (n + 1) + 1 + x];
+      const a = x >= 3 ? out[y * n + x - 3] : 0;
+      const b = y > 0 ? out[(y - 1) * n + x] : 0;
+      const c = x >= 3 && y > 0 ? out[(y - 1) * n + x - 3] : 0;
       let p = 0;
       if (f === 1) p = a;
       else if (f === 2) p = b;
@@ -43,7 +44,7 @@ async function decodeGreyPng(path: string): Promise<MwMap> {
         const pc = Math.abs(a + b - 2 * c);
         p = pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
       }
-      out[y * w + x] = (v + p) & 255;
+      out[y * n + x] = (v + p) & 255;
     }
   }
   return { w, h, data: out };
@@ -65,12 +66,14 @@ function galToRadec(l: number, b: number): [number, number] {
 describe("Milky Way map", () => {
   let mw: MwMap;
   beforeAll(async () => {
-    mw = await decodeGreyPng(new URL("./milkyway.png", import.meta.url).pathname);
+    mw = await decodeRgbPng(new URL("./milkyway.png", import.meta.url).pathname);
   });
-  const at = (l: number, b: number) => sampleMap(mw, ...galToRadec(l, b));
+  const rgb = (ra: number, dec: number) => sampleMap(mw, ra, dec, [0, 0, 0]);
+  const lum = (c: RGB) => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+  const at = (l: number, b: number) => lum(rgb(...galToRadec(l, b)));
 
-  it("is a 0.5° equirectangular map", () => {
-    expect([mw.w, mw.h]).toEqual([720, 360]);
+  it("is a 2:1 equirectangular map", () => {
+    expect([mw.w, mw.h]).toEqual([1024, 512]);
   });
 
   it("follows the galactic plane (independent reference: galactic coordinates)", () => {
@@ -80,24 +83,30 @@ describe("Milky Way map", () => {
     let high = 0;
     let n = 0;
     for (let l = 0; l < 360; l += 5) {
-      plane += Math.max(at(l, -2), at(l, 0), at(l, 2));
-      high += at(l, 40) + at(l, -40);
+      plane += Math.max(at(l, -5), at(l, -2), at(l, 0), at(l, 2), at(l, 5));
+      high += at(l, 50) + at(l, -50);
       n++;
     }
     expect(plane / n).toBeGreaterThan(0.2);
-    expect(high / (2 * n)).toBeLessThan(0.01);
-    expect(at(0, 90)).toBe(0);
-    expect(at(0, -90)).toBe(0);
+    expect(high / (2 * n)).toBeLessThan(plane / n / 5);
+    expect(at(0, 90)).toBeLessThan(0.03);
+    expect(at(0, -90)).toBeLessThan(0.03);
   });
 
-  it("is brightest toward the Sagittarius / Scutum star clouds, faint toward the anticentre", () => {
-    expect(at(2, -5)).toBeGreaterThan(0.5); // Large Sagittarius Star Cloud (l ≈ 1.5°, b ≈ -5°)
-    expect(at(27.5, -2.5)).toBeGreaterThan(0.5); // Scutum Star Cloud
-    expect(at(180, 0)).toBeLessThan(0.35);
+  it("is brightest toward the galactic centre, fainter toward the anticentre, with a warm core", () => {
+    expect(at(2, -5)).toBeGreaterThan(0.4); // Large Sagittarius Star Cloud (l ≈ 1.5°, b ≈ -5°)
+    expect(at(2, -5)).toBeGreaterThan(2 * at(180, 0));
+    const core = rgb(...galToRadec(2, -5));
+    expect(core[0]).toBeGreaterThan(core[2]);
+  });
+
+  it("is not mirrored: the Large Magellanic Cloud is at its catalogued position", () => {
+    // LMC centre, J2000: RA 05h 23.6m, Dec -69° 45'.
+    expect(lum(rgb(80.9, -69.75))).toBeGreaterThan(2 * lum(rgb(360 - 80.9, -69.75)));
   });
 
   it("wraps in RA", () => {
-    expect(sampleMap(mw, 359.9, 60)).toBeCloseTo(sampleMap(mw, -0.1, 60), 9);
+    expect(rgb(359.9, 60)).toEqual(rgb(-0.1, 60));
   });
 });
 

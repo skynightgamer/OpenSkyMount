@@ -1,6 +1,6 @@
 # Progress
 
-Update on 2026-12-12 (`codex/preflight-flow`): clearer night sky (D62). Constellation art, lines and grids sit back, wide fields show only the brightest Messier objects, stars span a wider range of size and colour (magnitude 6.5 at 100°), low stars redden, and the horizon glow lifts the skyline. The Milky Way map is unchanged.
+Update on 2026-12-12 (`codex/preflight-flow`): clearer night sky (D62). Constellation art, lines and grids sit back, wide fields show only the brightest Messier objects, stars span a wider range of size and colour (magnitude 6.5 at 100°), low stars redden, and the horizon glow lifts the skyline. The Milky Way now comes from NASA SVS Deep Star Maps 2020 (D63), with dust lanes and a warm core; that map is non-commercial (Gaia data, CC BY-NC 3.0 IGO).
 
 Update on 2026-12-12 (`codex/preflight-flow`): preflight covers the workspace from its first frame. The workspace appears when the operator exits preflight or opens the app with startup preflight disabled.
 

@@ -3,7 +3,7 @@
 | Component | Use | License |
 |---|---|---|
 | d3-celestial data (Olaf Frohn) | Star positions/magnitudes/names, constellation lines, Messier list → `backend/openskymount/data/catalog.json` (converted by `scripts/build_catalog.py`) | BSD-3-Clause, full text in `backend/openskymount/data/LICENSE.d3-celestial` |
-| Milky Way Outline Catalog (Jose R. Vieira), as `mw.json` in the d3-celestial package | Milky Way band in the sky map → `frontend/src/sky/milkyway.png` (rasterised by `scripts/build_milkyway.py`) | BSD-3-Clause (d3-celestial), same license file |
+| NASA SVS "Deep Star Maps 2020", Milky Way layer (https://svs.gsfc.nasa.gov/4851). Credit: NASA/Goddard Space Flight Center Scientific Visualization Studio; Gaia DR2: ESA/Gaia/DPAC | Milky Way band in the sky map → `frontend/src/sky/milkyway.png` (converted by `scripts/build_milkyway.py`) | NASA media usage guidelines; the underlying Gaia data are CC BY-NC 3.0 IGO (**non-commercial**) |
 | Hipparcos, the New Reduction (van Leeuwen 2007, ESA; CDS I/311), taken from the MIT-licensed PyPI package `hipparcos-catalog` | Star astrometry: positions, proper motions, parallaxes (merged into `catalog.json`) | Public ESA scientific data |
 | JPL DE421 ephemeris (via `skyfield-data`) | Planet/Sun/Moon positions | Public domain (NASA/JPL); skyfield-data is MIT |
 | Skyfield, jplephem, sgp4 | Astronomy computations | MIT |
@@ -17,7 +17,8 @@
 | cedar-solve (fork of ESA tetra3) — *optional, not bundled* | Plate-solving proof of concept | Apache-2.0 (tetra3 derivative of MIT-licensed Tetra) |
 | Astropy — *optional, tests only* | Independent cross-check | BSD-3-Clause |
 
-The source code is MIT. The constellation pictures are a separate, copyleft-licensed asset (Free Art License): they
+The source code is MIT. The Milky Way map (`frontend/src/sky/milkyway.png`) is derived from Gaia data and is for
+non-commercial use only (CC BY-NC 3.0 IGO). The constellation pictures are a separate, copyleft-licensed asset (Free Art License): they
 are shipped as their own files with their notice, and removing them does not affect the program. No code was copied
 from GPL-licensed projects (Stellarium, OnStepX, INDI, astrometry.net were evaluated; only Stellarium's constellation
 pictures and their anchor data are used, see above).
