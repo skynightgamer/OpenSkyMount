@@ -1,5 +1,7 @@
 # Test results
 
+2026-12-12 3D view lines: `scripts/test.sh` and all five browser E2E scripts passed. In the simulator, the canvas pixels read `#7fdc9f` while tracking.
+
 2026-12-12 sky-map markers: `scripts/test.sh` and all five browser E2E scripts passed (Playwright 1.63 with chromium-1140). Selection, slewing and tracking checked by screenshot in the simulator. The day sky and a phone screen were not checked.
 
 2026-12-12 night sky: `scripts/test.sh` passed. All five browser E2E scripts passed at least once, using Playwright 1.63 with the installed chromium-1140. Smoke, planning and accounts had timeouts on some runs, on the unchanged code too, with a load average of 10 to 15. Looks checked by screenshot in the simulator only; frame rate on a phone was not measured.

@@ -1,5 +1,7 @@
 # Progress
 
+Update on 2026-12-12 (`codex/preflight-flow`): the 3D view's lines match the sky map (D65): white payload axis, faint dashed target, both green while tracking, legend included.
+
 Update on 2026-12-12 (`codex/preflight-flow`): sky-map markers follow the app's monochrome look (D64). One white ring and name pill for the selection, a turning tick ruler around the target while slewing and a solid green ring while tracking, no ripple or pulse, and a neutral horizon, compass, trail and slew path.
 
 Update on 2026-12-12 (`codex/preflight-flow`): clearer night sky (D62). Constellation art, lines and grids sit back, wide fields show only the brightest Messier objects, stars span a wider range of size and colour (magnitude 6.5 at 100°), low stars redden, and the horizon glow lifts the skyline. The Milky Way now comes from NASA SVS Deep Star Maps 2020 (D63), with dust lanes and a warm core; that map is non-commercial (Gaia data, CC BY-NC 3.0 IGO).

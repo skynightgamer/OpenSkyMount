@@ -780,6 +780,7 @@ export { materials, buildPayload, enableShadows, disposeTree, groundTexture, typ
 
 export default function MountView() {
   const wrapRef = useRef<HTMLDivElement>(null);
+  const tracking = useStore((s) => s.mount?.mode === "tracking");
   const payloadShape = useStore((s) => {
     const c = s.config;
     return c ? c.payloads[c.config.payload]?.shape ?? "phone" : "phone";
@@ -844,14 +845,16 @@ export default function MountView() {
     payloadRef.current.holder = holder;
     payloadRef.current.shape = "";
 
-    // Pointing ray (actual) and target direction.
+    // Pointing ray (actual) and target direction. Same colour meaning as the sky map (D59): white, green on tracking.
+    const INK = 0xf5f5f7;
+    const OK = 0x7fdc9f;
     const ray = new THREE.Line(
       new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 0, -0.05), new THREE.Vector3(0, 0, -2.4)]),
-      new THREE.LineBasicMaterial({ color: 0xff5b7a }),
+      new THREE.LineBasicMaterial({ color: INK, toneMapped: false }),
     );
     altGroup.add(ray);
     const targetGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
-    const targetLine = new THREE.Line(targetGeo, new THREE.LineDashedMaterial({ color: 0xffb347, dashSize: 0.05, gapSize: 0.035 }));
+    const targetLine = new THREE.Line(targetGeo, new THREE.LineDashedMaterial({ color: INK, transparent: true, opacity: 0.55, toneMapped: false, dashSize: 0.05, gapSize: 0.035 }));
     targetLine.visible = false;
     scene.add(targetLine);
     const pivot = new THREE.Vector3(0, AZ_HEIGHT + ALT_HEIGHT, 0);
@@ -891,7 +894,8 @@ export default function MountView() {
         const azAxis = m.driver.truth?.az_axis ?? m.position.az_axis;
         // Telemetry arrives as new objects at 10 Hz; only a visible change of pose (0.02°, under a tenth of a pixel on a
         // 0.5 m mount) needs a new picture. Sidereal tracking therefore redraws every few seconds, a slew every update.
-        const pose = [azAxis, altAxis, m.target?.alt, m.target?.az].map((v) => (v === undefined ? "-" : Math.round(v * 50) + 0)).join(",");
+        const onTarget = m.mode === "tracking";
+        const pose = [azAxis, altAxis, m.target?.alt, m.target?.az, Number(onTarget)].map((v) => (v === undefined ? "-" : Math.round(v * 50) + 0)).join(",");
         if (pose !== lastPose) {
           lastPose = pose;
           azGroup.rotation.y = -azAxis * DEG;
@@ -904,6 +908,8 @@ export default function MountView() {
             targetLine.computeLineDistances();
             targetLine.visible = true;
           } else targetLine.visible = false;
+          ray.material.color.setHex(onTarget ? OK : INK);
+          targetLine.material.color.setHex(onTarget ? OK : INK);
           invalidate();
         }
       }
@@ -944,7 +950,7 @@ export default function MountView() {
 
   return (
     <div className="mount-wrap" ref={wrapRef}>
-      <div className="mount-legend">
+      <div className={tracking ? "mount-legend tracking" : "mount-legend"}>
         <span>
           <i className="swatch swatch-actual" /> Payload axis
         </span>
