@@ -342,7 +342,7 @@ function StepSite() {
       </div>
       <div className="tour-site-meta">
         {site && <p className="tour-site-name"><Icon name="pin" /> <span><strong>{site.name}</strong> · {site.elevation_m} m above sea level</span></p>}
-        {clock && <p><time dateTime={new Date(clock.time * 1000).toISOString()}>{formatDateTime(clock.time, zone)} {zoneLabel(clock.time, zone)}</time>{!clock.live && " · Simulated time"}</p>}
+        {clock && <p><time dateTime={new Date(clock.time * 1000).toISOString()}>{formatDateTime(clock.time, zone, false)} {zoneLabel(clock.time, zone)}</time>{!clock.live && " · Simulated time"}</p>}
       </div>
       {skew != null && !skewOk && (
         <p className="tour-note warn">The server and this device differ by {Math.abs(skew).toFixed(0)} seconds. Check automatic time on the server computer.</p>
@@ -433,25 +433,26 @@ function StepLevel() {
 
 // ------------------------------------------------------------------ 5. calibration moves
 const CALIBRATION = [
-  { id: "direction", label: "Direction" },
-  { id: "range", label: "Cable range" },
-  { id: "tracking", label: "Tracking" },
-  { id: "backlash", label: "Backlash" },
+  { id: "direction", title: "Check both axes" },
+  { id: "range", title: "Watch the cable run" },
+  { id: "tracking", title: "Follow a bright star" },
+  { id: "backlash", title: "Check for gear slack" },
 ] as const;
-type Calibration = typeof CALIBRATION[number]["id"];
 
 function StepMoves({
   c,
-  active,
-  onSelect,
+  index,
+  onNext,
+  nextStop,
   rangeTarget,
   requestingRange,
   rangeNotice,
   onPickStop,
 }: {
   c: Ctx;
-  active: Calibration;
-  onSelect: (id: Calibration) => void;
+  index: number;
+  onNext: () => void;
+  nextStop: typeof RANGE_STOPS[number] | undefined;
   rangeTarget: string | null;
   requestingRange: boolean;
   rangeNotice: string | null;
@@ -461,6 +462,9 @@ function StepMoves({
   const ctl = useStore(isController);
   const blocked = useStore(motionBlock);
   const simulated = useStore((s) => !!s.config?.capabilities.simulated);
+  const { id: active, title } = CALIBRATION[index];
+  const heading = useRef<HTMLHeadingElement>(null);
+  const previous = useRef(index);
   const origin = useRef<MountSnapshot["position"] | null>(null);
   const lookup = useRef<AbortController | null>(null);
   const [choosing, setChoosing] = useState(false);
@@ -474,11 +478,14 @@ function StepMoves({
   const tracking = m?.mode === "tracking" && !!target;
   const directionSeen = c.marks["moved-alt"] && c.marks["moved-az"];
   const rangeCount = RANGE_STOPS.filter((s) => c.marks[`stop-${s.id}`]).length;
-  const nextStop = RANGE_STOPS.find((s) => !c.marks[`stop-${s.id}`]);
   const activeStop = RANGE_STOPS.find((s) => s.id === rangeTarget);
   const movingToStop = activeStop && slewing && m.target?.kind === "altaz"
     && m.target.alt === activeStop.alt && azDiff(m.target.az, activeStop.az) < 0.01;
   const speed = Math.min(0.5, m?.limits.max_rate ?? 0.5);
+  useEffect(() => {
+    if (previous.current !== index) heading.current?.focus();
+    previous.current = index;
+  }, [index]);
   useEffect(() => {
     if (active !== "direction" || !m) {
       origin.current = null;
@@ -536,29 +543,27 @@ function StepMoves({
 
   return (
     <>
-      <div className="tour-calibration-nav" role="group" aria-label="Calibration tests">
-        {CALIBRATION.map(({ id, label }) => (
-          <button key={id} className={id === active ? "sel" : ""} aria-pressed={id === active} onClick={() => onSelect(id)}>
-            {label}
-          </button>
-        ))}
-      </div>
-      <section className="tour-card tour-calibration" aria-label={CALIBRATION.find((test) => test.id === active)?.label}>
+      <section className="tour-card tour-calibration" aria-labelledby="tour-calibration-title">
+        <div className="tour-card-head">
+          <div className="tour-calibration-step">
+            <small>Check {index + 1} of {CALIBRATION.length}</small>
+            <h2 id="tour-calibration-title" ref={heading} tabIndex={-1}>{title}</h2>
+          </div>
+          {active === "direction" && <span className="tour-chips">
+            <Status ok={!!c.marks["moved-alt"]}>Altitude</Status>
+            <Status ok={!!c.marks["moved-az"]}>Azimuth</Status>
+          </span>}
+          {active === "range" && <Status ok={!nextStop}>{rangeCount}/{RANGE_STOPS.length} reached</Status>}
+          {active === "tracking" && target && (tracking || slewing) && <Status ok={tracking} busy={slewing}>{tracking ? "Tracking" : "Slewing…"}</Status>}
+        </div>
         {active === "direction" && (
           <>
-            <div className="tour-card-head">
-              <strong>Check both axes</strong>
-              <span className="tour-chips">
-                <Status ok={!!c.marks["moved-alt"]}>Altitude</Status>
-                <Status ok={!!c.marks["moved-az"]}>Azimuth</Status>
-              </span>
-            </div>
             <p>Hold <strong>↑</strong> to lift the tube. Hold <strong>→</strong> to turn it clockwise as viewed from above. Watch the mount as each axis moves.</p>
             {ctl && !blocked && <ManualPad enabled={canMove && !choosing} speed={speed} />}
             {(directionSeen || c.marks.direction) && (
               <div className="tour-actions">
                 {c.marks.direction ? <Status ok>Direction confirmed</Status> : (
-                  <button onClick={() => { mark("direction"); onSelect("range"); }}>Both axes moved as expected</button>
+                  <button className="primary" onClick={() => { mark("direction"); onNext(); }}>Both axes moved as expected</button>
                 )}
               </div>
             )}
@@ -566,31 +571,19 @@ function StepMoves({
         )}
         {active === "range" && (
           <>
-            <div className="tour-card-head">
-              <strong>Watch the cable run</strong>
-              <Status ok={rangeCount === RANGE_STOPS.length}>{rangeCount}/{RANGE_STOPS.length} reached</Status>
-            </div>
-            <p>Choose a position here or on the 3D view. Watch the cables and the tube while the mount moves.</p>
-            <div className="tour-stops">
-              {RANGE_STOPS.map((stop) => (
-                <button key={stop.id} disabled={!canMove || choosing} className={stop === nextStop ? "primary" : ""} onClick={() => onPickStop(stop.id)}>
-                  {c.marks[`stop-${stop.id}`] && <Icon name="check" size={14} />}
-                  {stop.label}
-                </button>
-              ))}
-            </div>
+            <p>{nextStop ? "Watch the cables and tube as the mount slews to each stop." : "All range stops reached. Continue to the tracking check."}</p>
+            {nextStop && <div className="tour-actions">
+              <button className="primary" disabled={!canMove || choosing} onClick={() => onPickStop(nextStop.id)}>
+                <Icon name="target" /> {nextStop.label}
+              </button>
+            </div>}
             {activeStop && (requestingRange || movingToStop) && (
               <span role="status" className="tour-hint">Moving to {activeStop.label}</span>
             )}
-            {!nextStop && <div className="tour-actions"><button onClick={() => onSelect("tracking")}>Try tracking</button></div>}
           </>
         )}
         {active === "tracking" && (
           <>
-            <div className="tour-card-head">
-              <strong>Follow a bright star</strong>
-              {target && (tracking || slewing) && <Status ok={tracking} busy={slewing}>{tracking ? "Tracking" : "Slewing…"}</Status>}
-            </div>
             <p>Watch the pointing error after the slew. It should stay small and steady while the mount tracks.</p>
             <div className="tour-actions">
               <button className="primary" disabled={!canMove || choosing} onClick={() => void trackStar()}>
@@ -606,7 +599,6 @@ function StepMoves({
         )}
         {active === "backlash" && (
           <>
-            <strong>Check for gear slack</strong>
             <p>Hold an arrow until the view moves, then hold the opposite arrow. Watch for a pause before it moves again. Repeat on the other axis.</p>
             {ctl && !blocked && <ManualPad enabled={canMove && !choosing} speed={Math.min(speed, 0.05)} />}
             {simulated && <p>You can adjust simulated backlash in Settings → Simulator.</p>}
@@ -782,7 +774,7 @@ export function Preflight({
 }) {
   const [step, setStep] = useState(0);
   const [marks, setMarks] = useState<Record<string, boolean>>({});
-  const [calibration, setCalibration] = useState<Calibration>("direction");
+  const [calibration, setCalibration] = useState(0);
   const [rangeTarget, setRangeTarget] = useState<string | null>(null);
   const [requestingRange, setRequestingRange] = useState(false);
   const [rangeNotice, setRangeNotice] = useState<string | null>(null);
@@ -827,13 +819,14 @@ export function Preflight({
     },
   };
   const def = STEPS[step];
-  const canPickStop = !closing && def.id === "moves" && !requestingRange && isController(st)
+  const rangeVisible = def.id === "moves" && CALIBRATION[calibration].id === "range";
+  const nextStop = RANGE_STOPS.find((stop) => !marks[`stop-${stop.id}`]);
+  const canPickStop = !closing && rangeVisible && !requestingRange && isController(st)
     && !motionBlock(st) && st.mount?.mode !== "slewing";
   const pickStop = async (id: string) => {
     const state = getState();
-    if (!canPickStop || rangePending.current || !isController(state) || motionBlock(state) || state.mount?.mode === "slewing") return;
+    if (!canPickStop || id !== nextStop?.id || rangePending.current || !isController(state) || motionBlock(state) || state.mount?.mode === "slewing") return;
     rangePending.current = true;
-    setCalibration("range");
     setRangeNotice(null);
     setRangeTarget(id);
     setRequestingRange(true);
@@ -850,11 +843,19 @@ export function Preflight({
     }
   };
   const advance = () => {
+    if (def.id === "moves" && calibration < CALIBRATION.length - 1) {
+      setCalibration(calibration + 1);
+      return;
+    }
     if (def.id === "connect") {
       const s = getState();
       if (connected(s) && canControl(s) && s.control && !s.control.controller) requestControl(false);
     }
     setStep(step + 1);
+  };
+  const back = () => {
+    if (def.id === "moves" && calibration > 0) setCalibration(calibration - 1);
+    else setStep(step - 1);
   };
   const emergencyStop = async () => {
     const s = getState();
@@ -869,7 +870,7 @@ export function Preflight({
   const title = blocked ? "Review preflight" : def.title;
   return (
     <div className="tour" data-step={def.id} role="dialog" aria-modal="true" aria-labelledby="tour-title" data-state={closing ? "closing" : "open"} aria-hidden={closing || undefined}>
-      <PreflightScene step={def.id} marks={marks} stops={RANGE_STOPS} canPickStop={canPickStop}
+      <PreflightScene step={def.id} marks={marks} stops={RANGE_STOPS} showRangeStops={rangeVisible} activeRangeStop={canPickStop ? nextStop?.id : undefined}
         onPickStop={(id) => void pickStop(id)} alignmentStar={alignmentStar} />
       <header className="tour-top">
         <div className="tour-brand">
@@ -907,7 +908,8 @@ export function Preflight({
             <section className="tour-panel">
               {stopNotice && <p className="tour-note warn" role="status">{stopNotice}</p>}
               {last ? <StepReady c={ctx} reports={reports} blocked={blocked} onJump={setStep} /> : def.body?.(ctx)}
-              {def.id === "moves" && <StepMoves c={ctx} active={calibration} onSelect={setCalibration} rangeTarget={rangeTarget} requestingRange={requestingRange} rangeNotice={rangeNotice} onPickStop={(id) => void pickStop(id)} />}
+              {def.id === "moves" && <StepMoves c={ctx} index={calibration} onNext={advance} nextStop={nextStop}
+                rangeTarget={rangeTarget} requestingRange={requestingRange} rangeNotice={rangeNotice} onPickStop={(id) => void pickStop(id)} />}
               {def.id === "align" && (
                 <>
                   <PreflightAlignment motionBlock={motionBlock} onStar={setAlignmentStar} />
@@ -919,7 +921,7 @@ export function Preflight({
           </div>
         </main>
         <footer className="tour-foot">
-          <button className="tour-back" onClick={() => setStep(step - 1)} disabled={step === 0}>
+          <button className="tour-back" onClick={back} disabled={step === 0}>
             <Icon name="left" /> Back
           </button>
           {last ? (

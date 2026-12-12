@@ -97,8 +97,8 @@ export function formatTime(unix: number | null | undefined, tz: string, seconds 
   return formatter(tz, { hour: "2-digit", minute: "2-digit", ...(seconds ? { second: "2-digit" } : {}) }).format(unix * 1000);
 }
 
-export function formatDateTime(unix: number, tz: string): string {
-  return formatter(tz, { dateStyle: "medium", timeStyle: "medium" }).format(unix * 1000);
+export function formatDateTime(unix: number, tz: string, seconds = true): string {
+  return formatter(tz, { dateStyle: "medium", timeStyle: seconds ? "medium" : "short" }).format(unix * 1000);
 }
 
 /** Short zone label for display, e.g. "CET", "GMT+1" or "UTC". */

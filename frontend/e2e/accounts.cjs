@@ -65,11 +65,18 @@ async function assertStationFits(page, station) {
   await phone.goto(base);
   const phoneTour = phone.getByRole("dialog", { name: "Connect your telescope" });
   await phoneTour.getByRole("button", { name: "Take over" }).waitFor();
+  const phoneStop = await phoneTour.getByRole("button", { name: "E-STOP", exact: true }).boundingBox();
+  if (phoneStop.height > 38 || phoneStop.width > 82) throw new Error("the mobile E-STOP pill is oversized");
+  const cardBottom = await phoneTour.locator(".tour-panel").evaluate((el) => el.getBoundingClientRect().bottom);
+  const continueTop = (await phoneTour.getByRole("button", { name: "Continue", exact: true }).boundingBox()).y;
+  if (continueTop - cardBottom > 25) throw new Error("mobile Continue is separated from the Connect cards");
   await phoneTour.getByRole("button", { name: "Continue", exact: true }).click();
   await phone.getByRole("heading", { name: "Know how to stop" }).waitFor();
   await assertStationFits(phone, "Safety");
   await phone.getByRole("button", { name: "Continue", exact: true }).click();
   await phone.getByText("Latitude", { exact: true }).waitFor();
+  const phoneTime = await phone.locator(".tour-site-meta time").textContent();
+  if (/\d{1,2}:\d{2}:\d{2}/.test(phoneTime)) throw new Error("the phone site clock shows changing seconds");
   if (shots) await phone.screenshot({ path: `${shots}/preflight-site-phone.png`, animations: "disabled" });
   await assertStationFits(phone, "Site & time");
   await phone.getByRole("button", { name: /^Step 5: Test moves/ }).click();
@@ -118,7 +125,7 @@ async function assertStationFits(page, station) {
   await home.getByRole("status").getByText("Homed", { exact: true }).waitFor();
   await home.getByRole("button", { name: "Continue", exact: true }).click();
   const moves = page.getByRole("dialog", { name: "Calibration moves" });
-  await page.waitForFunction(() => [...document.querySelectorAll(".tour-tag")].some((t) => t.textContent === "South, 45° up" && +t.style.opacity > 0.9), null, { timeout: 20000 });
+  await moves.getByText("Check 1 of 4", { exact: true }).waitFor();
   if (shots) await page.screenshot({ path: `${shots}/preflight-moves.png` });
   for (const name of ["up (Alt +)", "right (Az +)"]) {
     const arrow = moves.getByRole("button", { name, exact: true });
@@ -130,12 +137,21 @@ async function assertStationFits(page, station) {
     await page.mouse.up();
   }
   await moves.getByRole("button", { name: "Both axes moved as expected", exact: true }).click();
+  await moves.getByText("Check 2 of 4", { exact: true }).waitFor();
   const eastRing = moves.locator(".tt-stop button", { hasText: "East, 30° up" });
   const southRing = moves.locator(".tt-stop button", { hasText: "South, 45° up" });
   await eastRing.click();
   await moves.getByText("Moving to East, 30° up", { exact: true }).waitFor();
   await southRing.and(moves.locator(".tt-stop button:disabled")).waitFor({ timeout: 5000 });
   await moves.getByText("1/3 reached", { exact: true }).waitFor({ timeout: 45000 });
+  await moves.getByRole("button", { name: "South, 45° up", exact: true }).waitFor();
+  await moves.getByRole("button", { name: "Continue", exact: true }).click();
+  await moves.getByRole("heading", { name: "Follow a bright star" }).waitFor();
+  await moves.getByRole("button", { name: "Back", exact: true }).click();
+  await moves.getByRole("heading", { name: "Watch the cable run" }).waitFor();
+  await moves.getByRole("button", { name: "Continue", exact: true }).click();
+  await moves.getByRole("button", { name: "Continue", exact: true }).click();
+  await moves.getByRole("heading", { name: "Check for gear slack" }).waitFor();
   await moves.getByRole("button", { name: "Continue", exact: true }).click();
   const align = page.getByRole("dialog", { name: "Align on the stars" });
   await align.getByRole("button", { name: "Start alignment" }).click();

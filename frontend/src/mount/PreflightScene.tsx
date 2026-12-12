@@ -30,11 +30,12 @@ export interface RangeStop {
 export interface PreflightSceneProps {
   /** Id of the step on screen (see SHOTS). */
   step: string;
-  /** The preflight's ticks (moved-alt, moved-az, stop-<id>, ...). */
+  /** Completed range stops, keyed as stop-<id>. */
   marks: Record<string, boolean>;
   /** Fixed positions of the range and cable run, drawn as rings in the sky on the Test moves step. */
   stops: RangeStop[];
-  canPickStop: boolean;
+  showRangeStops: boolean;
+  activeRangeStop?: string;
   /** A range stop ring was clicked. */
   onPickStop: (id: string) => void;
   alignmentStar: { id: string; name: string; alt: number; az: number } | null;
@@ -128,7 +129,7 @@ export default function PreflightScene(props: PreflightSceneProps) {
       return;
     }
     const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
-    const speed = reduced ? 0.12 : 1; // reduced motion: the same moves, over in a fraction of the time
+    const speed = reduced ? 0.12 : 0.55; // Scale the camera choreography without affecting mount motion.
     renderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -315,21 +316,7 @@ export default function PreflightScene(props: PreflightSceneProps) {
     scene.add(levelDisc, levelEdge, levelTicks, home, homeHead);
     const ovLevel = overlay(["level"], [levelDisc, levelEdge, levelTicks, home, homeHead]);
 
-    // Test moves: which way each axis turns, the range stops in the sky, and where the tube points.
-    const azArcMat = line(0.5);
-    const azHeadMat = fill(0.5);
-    const azArc = polyline(Array.from({ length: 81 }, (_, i) => dir(0, 25 + (i / 80) * 290).multiplyScalar(0.92).setY(0.012)), azArcMat);
-    const azHead = arrowHead(dir(0, 315).multiplyScalar(0.92).setY(0.012), new THREE.Vector3(Math.cos(315 * DEG), 0, Math.sin(315 * DEG)), azHeadMat, 0.03);
-    const altH = rig.altGroup.position.y;
-    const altPt = (e: number) => new THREE.Vector3(0.36, altH + 0.42 * Math.sin(e * DEG), -0.42 * Math.cos(e * DEG));
-    const altArcMat = line(0.5);
-    const altHeadMat = fill(0.5);
-    const altArc = polyline(Array.from({ length: 41 }, (_, i) => altPt(8 + (i / 40) * 64)), altArcMat);
-    const altHead = arrowHead(altPt(72), new THREE.Vector3(0, Math.cos(72 * DEG), Math.sin(72 * DEG)), altHeadMat, 0.02);
-    scene.add(azArc, azHead);
-    rig.azGroup.add(altArc, altHead);
-    const ovArcs = overlay(["moves"], [azArc, azHead, altArc, altHead]);
-
+    // Test moves: the cable range stops and the live direction of the tube.
     const texOpen = ringTexture(false);
     const texDone = ringTexture(true);
     const stopSprites = live.current.stops.map((s) => {
@@ -341,7 +328,7 @@ export default function PreflightScene(props: PreflightSceneProps) {
     });
     const stopLines = live.current.stops.map((s) => polyline([pivot.clone().addScaledVector(dir(s.alt, s.az), 0.32), pivot.clone().addScaledVector(dir(s.alt, s.az), STOP_R - 0.075)], dashed(0.3, 0.04, 0.03)));
     scene.add(...stopSprites, ...stopLines);
-    const ovStops = overlay(["moves"], [...stopSprites, ...stopLines]);
+    const ovStops = overlay(["moves"], [...stopSprites, ...stopLines], () => live.current.showRangeStops);
 
     const ray = polyline([new THREE.Vector3(0, 0, -0.05), new THREE.Vector3(0, 0, -40)], line(0.34));
     rig.altGroup.add(ray);
@@ -550,17 +537,19 @@ export default function PreflightScene(props: PreflightSceneProps) {
     const ndc = new THREE.Vector2();
     let hover: THREE.Sprite | null = null;
     const chooseStop = (id: string) => {
-      if (!live.current.canPickStop || cur !== "moves" || flight) return;
+      if (live.current.activeRangeStop !== id || cur !== "moves" || flight) return;
       stopTags.forEach(({ button }) => { button.disabled = true; });
       live.current.onPickStop(id);
     };
     const pick = (e: PointerEvent): THREE.Sprite | null => {
-      if (!live.current.canPickStop || cur !== "moves" || ovStops.v < 0.5 || flight) return null;
+      const active = live.current.activeRangeStop;
+      if (!active || cur !== "moves" || ovStops.v < 0.5 || flight) return null;
       const r = canvas.getBoundingClientRect();
       if (!r.width || !r.height) return null;
       ndc.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       ray3.setFromCamera(ndc, cam);
-      return (ray3.intersectObjects(stopSprites, false)[0]?.object as THREE.Sprite | undefined) ?? null;
+      const hit = ray3.intersectObjects(stopSprites, false).find(({ object }) => object.userData.stop === active);
+      return (hit?.object as THREE.Sprite | undefined) ?? null;
     };
     let down: { x: number; y: number } | null = null;
     const onDown = (e: PointerEvent) => {
@@ -659,9 +648,10 @@ export default function PreflightScene(props: PreflightSceneProps) {
           dirty = true;
         }
       }
-      if (!live.current.canPickStop) setHover(null);
-      for (const { button, el } of stopTags) {
-        const disabled = !live.current.canPickStop || !!flight || cur !== "moves" || Number(el.style.opacity) < 0.75;
+      const activeStop = live.current.activeRangeStop;
+      if (hover && hover.userData.stop !== activeStop) setHover(null);
+      for (const [i, { button, el }] of stopTags.entries()) {
+        const disabled = live.current.stops[i].id !== activeStop || !!flight || cur !== "moves" || Number(el.style.opacity) < 0.75;
         if (button.disabled !== disabled) button.disabled = disabled;
       }
       const star = live.current.alignmentStar;
@@ -676,15 +666,9 @@ export default function PreflightScene(props: PreflightSceneProps) {
         dirty = true;
       }
       const k = live.current.marks;
-      const mk = ["moved-alt", "moved-az", ...live.current.stops.map((s) => `stop-${s.id}`)].map((id) => (k[id] ? 1 : 0)).join("");
+      const mk = live.current.stops.map(({ id }) => (k[`stop-${id}`] ? 1 : 0)).join("");
       if (mk !== lastMarks) {
         lastMarks = mk;
-        const az = !!k["moved-az"];
-        const alt = !!k["moved-alt"];
-        setBase(ovArcs, azArcMat, az ? 1 : 0.5);
-        setBase(ovArcs, azHeadMat, az ? 1 : 0.5);
-        setBase(ovArcs, altArcMat, alt ? 1 : 0.5);
-        setBase(ovArcs, altHeadMat, alt ? 1 : 0.5);
         live.current.stops.forEach((s, i) => {
           stopSprites[i].material.map = k[`stop-${s.id}`] ? texDone : texOpen;
           stopTags[i].el.classList.toggle("tt-done", !!k[`stop-${s.id}`]);

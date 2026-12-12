@@ -1,6 +1,6 @@
 # Next tasks (ordered)
 
-0000. Preflight follow-ups: try the guided calibration and one-star-at-a-time alignment with first-time and returning
+0000. Preflight follow-ups: try the sequential calibration and one-star-at-a-time alignment with first-time and returning
    operators. Walk through the preflight check on a real mount (wording of the level/balance/backlash
    steps, the direction check on hardware, whether the range stops suit a real cable run) and on a real phone; audit it with
    a screen reader (focus moves to each step's heading); let the backlash step measure the slack itself (nudge, watch the
