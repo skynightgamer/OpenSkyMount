@@ -130,48 +130,33 @@ export function slerp(a: Vec3, b: Vec3, t: number): Vec3 {
   return [ka * a[0] + kb * b[0], ka * a[1] + kb * b[1], ka * a[2] + kb * b[2]];
 }
 
-export function easeOutCubic(t: number): number {
-  return 1 - (1 - t) ** 3;
-}
-
 export function easeOutQuint(t: number): number {
   return 1 - (1 - t) ** 5;
 }
 
-/** Durations (ms) of the selection reticle: settle in, glide between selections, and the one-time ripple. */
-export const RETICLE = { enterMs: 420, glideMs: 360, rippleDelayMs: 260, rippleMs: 760 };
+/** Durations (ms) of the selection reticle: settle in, and glide between selections. */
+export const RETICLE = { enterMs: 420, glideMs: 360 };
 
 export interface ReticlePose {
   radius: number; // ring radius (px)
   alpha: number; // ring opacity
   glide: number; // 0..1 progress from the previous selection's position (1 = on the new object)
-  ripple: number; // radius of the expanding ripple ring (px), 0 = none
-  rippleAlpha: number;
   label: number; // name tag opacity
 }
 
 /**
- * Selection reticle `ageMs` after a selection. A fresh selection settles in from a wider, transparent ring and sends
- * out one soft ripple; with `fromR` (a previous selection was on screen) the ring glides over and resizes instead.
+ * Selection reticle `ageMs` after a selection. A fresh selection settles in from a wider, transparent ring; with
+ * `fromR` (a previous selection was on screen) the ring glides over and resizes instead.
  */
 export function reticleAt(ageMs: number, R: number, fromR: number | null, reduced = false): ReticlePose {
-  if (reduced) return { radius: R, alpha: 1, glide: 1, ripple: 0, rippleAlpha: 0, label: 1 };
+  if (reduced) return { radius: R, alpha: 1, glide: 1, label: 1 };
   const t = Math.max(0, ageMs);
   if (fromR != null) {
     const g = easeInOutCubic(Math.min(1, t / RETICLE.glideMs));
-    return { radius: fromR + (R - fromR) * g, alpha: 1, glide: g, ripple: 0, rippleAlpha: 0, label: smooth(RETICLE.glideMs * 0.6, RETICLE.glideMs + 140, t) };
+    return { radius: fromR + (R - fromR) * g, alpha: 1, glide: g, label: smooth(RETICLE.glideMs * 0.6, RETICLE.glideMs + 140, t) };
   }
   const e = easeOutQuint(Math.min(1, t / RETICLE.enterMs));
-  const k = (t - RETICLE.rippleDelayMs) / RETICLE.rippleMs;
-  const rippling = k > 0 && k < 1;
-  return {
-    radius: R * (1 + 0.85 * (1 - e)),
-    alpha: e,
-    glide: 1,
-    ripple: rippling ? R * (1 + 1.5 * easeOutCubic(k)) : 0,
-    rippleAlpha: rippling ? 0.5 * (1 - k) ** 2 : 0,
-    label: smooth(140, 380, t),
-  };
+  return { radius: R * (1 + 0.5 * (1 - e)), alpha: e, glide: 1, label: smooth(140, 380, t) };
 }
 
 // ------------------------------------------------------------------ labels

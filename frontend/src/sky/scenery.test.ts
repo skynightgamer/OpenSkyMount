@@ -106,28 +106,24 @@ describe("selection reticle", () => {
     }
   });
 
-  it("a fresh selection settles in from a wider, transparent ring and ripples once", () => {
+  it("a fresh selection settles in from a wider, transparent ring", () => {
     const start = reticleAt(0, 12, null);
     expect(start.alpha).toBe(0);
-    expect(start.radius).toBeGreaterThan(20);
+    expect(start.radius).toBeGreaterThan(16);
     expect(start.label).toBe(0);
-    const mid = reticleAt(RETICLE.rippleDelayMs + RETICLE.rippleMs / 2, 12, null);
-    expect(mid.ripple).toBeGreaterThan(12);
-    expect(mid.rippleAlpha).toBeGreaterThan(0);
     const end = reticleAt(5000, 12, null);
-    expect(end).toEqual({ radius: 12, alpha: 1, glide: 1, ripple: 0, rippleAlpha: 0, label: 1 });
+    expect(end).toEqual({ radius: 12, alpha: 1, glide: 1, label: 1 });
   });
 
-  it("switching selections glides and resizes without a ripple", () => {
+  it("switching selections glides and resizes", () => {
     const half = reticleAt(RETICLE.glideMs / 2, 16, 10);
     expect(half.alpha).toBe(1);
     expect(half.glide).toBeCloseTo(0.5, 6);
     expect(half.radius).toBeCloseTo(13, 6);
-    expect(half.ripple).toBe(0);
     expect(reticleAt(RETICLE.glideMs, 16, 10).radius).toBe(16);
   });
 
   it("reduced motion shows the final pose at once", () => {
-    expect(reticleAt(0, 12, 30, true)).toEqual({ radius: 12, alpha: 1, glide: 1, ripple: 0, rippleAlpha: 0, label: 1 });
+    expect(reticleAt(0, 12, 30, true)).toEqual({ radius: 12, alpha: 1, glide: 1, label: 1 });
   });
 });

@@ -49,8 +49,14 @@ import { Icon } from "../components/Icon";
 
 /** Users who ask for less motion get instant camera moves and no pulsing markers. */
 const REDUCED_MOTION = typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-/** How long (ms) a new selection's reticle animates (settle, ripple, name tag); every display frame is drawn meanwhile. */
-const RETICLE_BUSY_MS = RETICLE.rippleDelayMs + RETICLE.rippleMs + 100;
+/** How long (ms) a new selection's reticle animates (settle, name tag); every display frame is drawn meanwhile. */
+const RETICLE_BUSY_MS = RETICLE.enterMs + 100;
+
+// Marker colours follow the app (D59): white is the only accent, colour is for meaning (green = tracking).
+const INK = "#f5f5f7";
+const MUTED = "#8e8e93";
+const OK = "#7fdc9f";
+const inkA = (a: number) => `rgba(245,245,247,${a})`;
 
 interface Catalog {
   stars: [number, number, number, number, number, string][];
@@ -371,16 +377,14 @@ export default function SkyMap({ layers, followMount }: { layers: Layers; follow
         st.mosaicPreview,
       ]);
       const reticleBusy = !!fr && !!st.selectedId && (selAnim.id !== st.selectedId || tMs - selAnim.t0 < RETICLE_BUSY_MS);
-      // Slewing pulses and runs dashes, a tracked target's dashes turn slowly, everything else is still.
+      // Slewing turns the target ticks and runs the dashed line, everything else is still.
       const motion: Motion = fl
         ? "full"
         : REDUCED_MOTION
           ? "none"
           : reticleBusy || mount?.mode === "slewing"
             ? "full"
-            : mount?.target
-              ? "ambient"
-              : "none";
+            : "none";
       if (!redrawSky && !shouldPresent(overlayChanged, motion, tMs - lastPresent)) return;
       lastPresent = tMs;
 
@@ -917,7 +921,7 @@ function renderSky(
   drawTerrain(ctx, b, w, h, sunAlt, layers.landscape, maxJump, view.fov);
 
   if (layers.altaz) {
-    ctx.strokeStyle = "rgba(255,200,120,0.09)";
+    ctx.strokeStyle = inkA(0.07);
     ctx.lineWidth = 1;
     for (let alt = 15; alt < 90; alt += 15) {
       const pts: Vec3[] = [];
@@ -931,17 +935,19 @@ function renderSky(
     }
   }
   // True horizon (altitude 0) and compass points. Fainter when the decorative skyline is drawn over it.
-  ctx.strokeStyle = layers.landscape ? "rgba(255,190,110,0.45)" : "rgba(255,190,110,0.8)";
-  ctx.lineWidth = layers.landscape ? 1 : 1.5;
+  ctx.strokeStyle = inkA(layers.landscape ? 0.24 : 0.45);
+  ctx.lineWidth = 1;
   const hz: Vec3[] = [];
   for (let az = 0; az <= 360; az += 2) hz.push(altazToVec(0, az));
   polyline(ctx, b, hz, maxJump);
-  ctx.fillStyle = "#f0a23a";
-  ctx.font = "bold 13px system-ui, sans-serif";
   ctx.textAlign = "center";
   ["N", "NE", "E", "SE", "S", "SW", "W", "NW"].forEach((label, i) => {
     const p = project(b, altazToVec(-2.5, i * 45), 0);
-    if (p) ctx.fillText(label, p[0], p[1] + 10);
+    if (!p) return;
+    const cardinal = label.length === 1;
+    ctx.fillStyle = cardinal ? INK : MUTED;
+    ctx.font = cardinal ? "600 13px system-ui, sans-serif" : "11px system-ui, sans-serif";
+    ctx.fillText(label, p[0], p[1] + 10);
   });
   hitsRef.current = hits;
 }
@@ -968,8 +974,8 @@ function renderOverlay(ctx: CanvasRenderingContext2D, view: View, fr: { f: Frame
   const targetVec = mount?.target ? altazToVec(mount.target.alt, mount.target.az) : null;
   if (mount && mountVec && targetVec && mount.mode === "slewing") {
     // Line of sight from the mount to its target (an indicator, not the axis path, which moves alt and az separately).
-    ctx.strokeStyle = "rgba(255,179,71,0.6)";
-    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = inkA(0.45);
+    ctx.lineWidth = 1.2;
     ctx.setLineDash([2, 6]);
     ctx.lineDashOffset = REDUCED_MOTION ? 0 : -((tMs / 30) % 8);
     polyline(ctx, b, greatCircle(mountVec, targetVec), maxJump);
@@ -979,6 +985,7 @@ function renderOverlay(ctx: CanvasRenderingContext2D, view: View, fr: { f: Frame
   if (fr && st.mosaicPreview) drawMosaicPreview(ctx, b, st.mosaicPreview, advanceMatrix(fr.f.matrix, now - fr.f.time), maxJump);
   const preview = st.slewPath;
   if (preview && preview.id === st.selectedId && mount?.mode !== "slewing") drawSlewPath(ctx, b, preview.path, maxJump);
+  let selOnTarget = 0; // ring radius of a selection that is also the mount's target, else 0
   if (fr && st.selectedId) {
     if (selAnim.id !== st.selectedId) {
       // Glide over from the previous selection if its reticle was on screen a moment ago; otherwise settle in.
@@ -988,48 +995,20 @@ function renderOverlay(ctx: CanvasRenderingContext2D, view: View, fr: { f: Frame
     const sel = markerVec(st.selectedId, fr, cat, now);
     if (sel) {
       const R = reticleRadius(st.selectedId, cat, b);
-      lastReticle = drawSelection(ctx, b, sel, selAnim, R, selectionLabel(st.selectedId, cat, fr.f), tMs, w);
+      // On the mount's target the target ring stands in for the selection ring: one ring, not two.
+      if (targetVec && angleBetween(sel, targetVec) < 0.3) selOnTarget = R;
+      lastReticle = drawSelection(ctx, b, sel, selAnim, R, selectionLabel(st.selectedId, cat, fr.f), tMs, w, !selOnTarget);
     }
   } else selAnim = { id: null, t0: 0, from: null, fromR: null };
-  if (mount && targetVec) drawTargetMark(ctx, b, targetVec, tMs, mount.mode);
+  if (mount && targetVec) drawTargetMark(ctx, b, targetVec, tMs, mount.mode, selOnTarget || 13);
   if (mount && mountVec) {
     // A wide canvas can show directions past 90° from the view centre. Clip at the canvas edges instead.
     const p = project(b, mountVec, -1);
     const margin = 50; // room for the crosshair, pulse and label
     if (p && p[0] >= -margin && p[0] <= w + margin && p[1] >= -margin && p[1] <= h + margin) {
-      const moving = ["slewing", "tracking", "manual", "homing"].includes(mount.mode);
-      if (moving) {
-        ctx.globalCompositeOperation = "lighter";
-        ctx.globalAlpha = 0.35;
-        ctx.drawImage(glowSprite("#ff5b7a"), p[0] - 22, p[1] - 22, 44, 44);
-        ctx.globalCompositeOperation = "source-over";
-        ctx.globalAlpha = 1;
-      }
-      if (mount.mode === "slewing" && !REDUCED_MOTION) {
-        const ph = (tMs / 1100) % 1;
-        ctx.strokeStyle = `rgba(255,91,122,${0.55 * (1 - ph)})`;
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.arc(p[0], p[1], 8 + 18 * ph, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-      ctx.strokeStyle = "#ff5b7a";
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.arc(p[0], p[1], 8, 0, Math.PI * 2);
-      ctx.moveTo(p[0] - 16, p[1]);
-      ctx.lineTo(p[0] - 4, p[1]);
-      ctx.moveTo(p[0] + 4, p[1]);
-      ctx.lineTo(p[0] + 16, p[1]);
-      ctx.moveTo(p[0], p[1] - 16);
-      ctx.lineTo(p[0], p[1] - 4);
-      ctx.moveTo(p[0], p[1] + 4);
-      ctx.lineTo(p[0], p[1] + 16);
-      ctx.stroke();
-      ctx.fillStyle = "#ff8fa3";
-      ctx.font = "11px system-ui, sans-serif";
-      ctx.textAlign = "left";
-      ctx.fillText("mount", p[0] + 12, p[1] + 20);
+      // Once tracking has closed on the target, the green target ring says where the mount is.
+      const onTarget = mount.mode === "tracking" && !!targetVec && angleBetween(mountVec, targetVec) < 0.3;
+      if (!onTarget) drawMountMark(ctx, p[0], p[1]);
     }
   }
 
@@ -1045,8 +1024,8 @@ let selAnim: { id: string | null; t0: number; from: Vec3 | null; fromR: number |
 let lastReticle: { v: Vec3; r: number; t: number } | null = null;
 
 /** Rounded label with a background, anchored at its bottom-left corner. */
-function pill(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, fg: string, bg: string, border: string) {
-  ctx.font = "11.5px system-ui, sans-serif";
+function pill(ctx: CanvasRenderingContext2D, text: string, x: number, y: number, fg: string, bg: string, border: string, weight = 400) {
+  ctx.font = `${weight} 11.5px system-ui, sans-serif`;
   ctx.textAlign = "left";
   const tw = ctx.measureText(text).width;
   ctx.fillStyle = bg;
@@ -1074,8 +1053,8 @@ function reticleRadius(id: string, cat: Prepared | null, b: Basis): number {
 }
 
 /**
- * Selection reticle: a ring of four arcs that settles onto the object with one soft ripple, or glides over from the
- * previous selection; the name tag fades in above it. Returns where it was drawn.
+ * Selection reticle: a thin white ring that settles onto the object, or glides over from the previous selection; the
+ * name tag (white pill, like every selected control in the app) fades in above it. Returns where it was drawn.
  */
 function drawSelection(
   ctx: CanvasRenderingContext2D,
@@ -1086,6 +1065,7 @@ function drawSelection(
   label: string | null,
   tMs: number,
   w: number,
+  ring: boolean,
 ): { v: Vec3; r: number; t: number } | null {
   const pose = reticleAt(tMs - anim.t0, R, anim.from ? anim.fromR : null, REDUCED_MOTION);
   const v = anim.from && pose.glide < 1 ? slerp(anim.from, target, pose.glide) : target;
@@ -1093,41 +1073,19 @@ function drawSelection(
   if (!p) return null;
   const [x, y] = p;
   const r = pose.radius;
-  ctx.save();
-  ctx.lineCap = "round";
-  if (pose.ripple > 0) {
-    ctx.strokeStyle = `rgba(170,210,255,${pose.rippleAlpha.toFixed(3)})`;
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.arc(x, y, pose.ripple, 0, Math.PI * 2);
-    ctx.stroke();
+  if (ring) {
+    ctx.save();
+    ctx.globalAlpha = pose.alpha;
+    strokeRing(ctx, x, y, r, INK, 1.25);
+    ctx.restore();
   }
-  // Four arcs with gaps on the diagonals; a dark under-stroke keeps them readable on a bright (day) sky.
-  const gap = 0.32;
-  const arcs = () => {
-    ctx.beginPath();
-    for (let i = 0; i < 4; i++) {
-      const c = (i * Math.PI) / 2;
-      ctx.moveTo(x + r * Math.cos(c - Math.PI / 4 + gap / 2), y + r * Math.sin(c - Math.PI / 4 + gap / 2));
-      ctx.arc(x, y, r, c - Math.PI / 4 + gap / 2, c + Math.PI / 4 - gap / 2);
-    }
-    ctx.stroke();
-  };
-  ctx.globalAlpha = pose.alpha;
-  ctx.strokeStyle = "rgba(4,8,16,0.35)";
-  ctx.lineWidth = 3.4;
-  arcs();
-  ctx.strokeStyle = "#ffffff";
-  ctx.lineWidth = 1.5;
-  arcs();
-  ctx.restore();
   if (label && pose.label > 0.01) {
     ctx.globalAlpha = pose.label;
-    ctx.font = "11.5px system-ui, sans-serif";
+    ctx.font = "600 11.5px system-ui, sans-serif";
     // Centred above the ring, clear of the object's own label (drawn to its right); rises into place as it fades in.
     const tw = ctx.measureText(label).width + 18;
     const lx = Math.max(4, Math.min(w - tw - 4, x - tw / 2));
-    pill(ctx, label, lx, y - r - 7 + (1 - pose.label) * 4, "#000000", "rgba(255,255,255,0.94)", "rgba(255,255,255,0)");
+    pill(ctx, label, lx, y - r - 9 + (1 - pose.label) * 4, "#000000", "rgba(255,255,255,0.94)", "rgba(255,255,255,0)", 600);
     ctx.globalAlpha = 1;
   }
   return { v, r, t: tMs };
@@ -1180,8 +1138,8 @@ function drawSlewPath(ctx: CanvasRenderingContext2D, b: Basis, path: [number, nu
   if (path.length < 2) return;
   const pts = path.map(([alt, az]) => altazToVec(alt, az));
   ctx.save();
-  ctx.strokeStyle = "rgba(150,210,255,0.85)";
-  ctx.lineWidth = 1.6;
+  ctx.strokeStyle = inkA(0.75);
+  ctx.lineWidth = 1.4;
   ctx.lineCap = "round";
   ctx.setLineDash([2, 6]);
   polyline(ctx, b, pts, maxJump);
@@ -1203,26 +1161,67 @@ function drawSlewPath(ctx: CanvasRenderingContext2D, b: Basis, path: [number, nu
   ctx.restore();
 }
 
-/** The mount's target: dashes that run while slewing and a steady ring with ticks once tracking. */
-function drawTargetMark(ctx: CanvasRenderingContext2D, b: Basis, v: Vec3, tMs: number, mode: string) {
+/** A circle with a dark under-stroke, so it stays readable on a bright (day or twilight) sky. */
+function strokeRing(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string, width: number) {
+  ctx.beginPath();
+  ctx.arc(x, y, r, 0, Math.PI * 2);
+  ctx.strokeStyle = "rgba(0,0,0,0.45)";
+  ctx.lineWidth = width + 2;
+  ctx.stroke();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = width;
+  ctx.stroke();
+}
+
+/** Angle (deg) between two unit vectors. */
+function angleBetween(a: Vec3, c: Vec3): number {
+  return Math.acos(Math.max(-1, Math.min(1, a[0] * c[0] + a[1] * c[1] + a[2] * c[2]))) / DEG;
+}
+
+/**
+ * The mount's target. On the way: a turning tick ruler, like the app's progress ruler. Tracking: a solid green ring.
+ */
+function drawTargetMark(ctx: CanvasRenderingContext2D, b: Basis, v: Vec3, tMs: number, mode: string, r: number) {
   const p = project(b, v, 0);
   if (!p) return;
-  const r = 16;
-  ctx.strokeStyle = "#ffb347";
-  ctx.lineWidth = 1.5;
-  ctx.setLineDash([5, 4]);
-  ctx.lineDashOffset = REDUCED_MOTION ? 0 : mode === "slewing" ? -((tMs / 35) % 9) : -((tMs / 600) % 9);
-  ctx.beginPath();
-  ctx.arc(p[0], p[1], r, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.setLineDash([]);
-  ctx.lineDashOffset = 0;
+  const [x, y] = p;
+  ctx.save();
+  if (mode === "tracking") strokeRing(ctx, x, y, r, OK, 1.5);
+  else {
+    strokeRing(ctx, x, y, r, inkA(0.35), 1);
+    const turn = mode === "slewing" && !REDUCED_MOTION ? tMs / 2400 : 0;
+    ctx.strokeStyle = INK;
+    ctx.lineWidth = 1.25;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    for (let i = 0; i < 24; i++) {
+      const a = turn + (i * Math.PI) / 12;
+      const len = i % 6 === 0 ? 7 : 3.5; // longer every quarter turn
+      ctx.moveTo(x + (r + 3) * Math.cos(a), y + (r + 3) * Math.sin(a));
+      ctx.lineTo(x + (r + 3 + len) * Math.cos(a), y + (r + 3 + len) * Math.sin(a));
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Where the mount points: a small open cross with a tag. */
+function drawMountMark(ctx: CanvasRenderingContext2D, x: number, y: number) {
+  ctx.save();
+  ctx.lineCap = "round";
   ctx.beginPath();
   for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-    ctx.moveTo(p[0] + dx * (r + 2), p[1] + dy * (r + 2));
-    ctx.lineTo(p[0] + dx * (r + 7), p[1] + dy * (r + 7));
+    ctx.moveTo(x + dx * 4, y + dy * 4);
+    ctx.lineTo(x + dx * 11, y + dy * 11);
   }
+  ctx.strokeStyle = "rgba(0,0,0,0.5)";
+  ctx.lineWidth = 3.5;
   ctx.stroke();
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  pill(ctx, "mount", x + 9, y + 28, INK, "rgba(22,22,23,0.72)", inkA(0.12));
+  ctx.restore();
 }
 
 function greatCircle(a: Vec3, c: Vec3, n = 48): Vec3[] {
@@ -1257,14 +1256,14 @@ function recordTrail(alt: number, az: number, t: number) {
 
 function drawTrail(ctx: CanvasRenderingContext2D, b: Basis, t: number, maxJump: number) {
   if (trail.length < 2) return;
-  ctx.lineWidth = 2;
+  ctx.lineWidth = 1.5;
   ctx.lineCap = "round";
   let prev = project(b, altazToVec(trail[0].alt, trail[0].az), 0);
   for (let i = 1; i < trail.length; i++) {
     const q = project(b, altazToVec(trail[i].alt, trail[i].az), 0);
     if (prev && q && Math.hypot(q[0] - prev[0], q[1] - prev[1]) < maxJump) {
-      const a = 0.5 * Math.max(0, 1 - (t - trail[i].t) / TRAIL_S);
-      ctx.strokeStyle = `rgba(255,91,122,${a.toFixed(3)})`;
+      const a = 0.45 * Math.max(0, 1 - (t - trail[i].t) / TRAIL_S);
+      ctx.strokeStyle = inkA(Number(a.toFixed(3)));
       ctx.beginPath();
       ctx.moveTo(prev[0], prev[1]);
       ctx.lineTo(q[0], q[1]);
