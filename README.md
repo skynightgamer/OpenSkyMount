@@ -10,7 +10,7 @@ OpenSkyMount is local-first software for controlling a modular alt-azimuth astro
 
 ## Quick start
 
-Requires Python 3.11 or newer, Node.js 18 or newer, and Git.
+Requires Python 3.11 or newer and Git. The frontend supports Node.js 20, 22, and 24+. CI uses Node.js 22.
 
 ```bash
 git clone https://github.com/skynightgamer/OpenSkyMount.git

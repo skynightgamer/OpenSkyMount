@@ -286,7 +286,7 @@ let retry = 0;
 let pingTimer: number | undefined;
 
 function clientName(): string {
-  const ua = navigator.userAgent;
+  const ua = globalThis.navigator?.userAgent ?? "";
   const dev = /iPhone|Android.*Mobile/.test(ua) ? "phone" : /iPad|Android/.test(ua) ? "tablet" : "desktop";
   return `${dev}-${Math.random().toString(36).slice(2, 6)}`;
 }

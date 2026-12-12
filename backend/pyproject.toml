@@ -25,6 +25,7 @@ dev = [
 # Independent cross-check of astronomy results (tests skip if missing).
 crosscheck = ["astropy>=6"]
 # Experimental plate-solving proof of concept.
+# Use the setup script's optional install commands to keep Pillow current. cedar-solve 0.5.1 requires Pillow <9.
 solve = ["cedar-solve>=0.5"]
 
 [project.scripts]

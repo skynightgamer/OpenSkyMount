@@ -1,5 +1,7 @@
 # Progress
 
+Update on 2026-12-12 (`codex/dependency-audit`): upgraded Vite to 6.4.6 and Vitest to 4.1.12. The npm audit dropped from five findings in development tooling to zero. Updated TypeScript and compatible frontend tooling, refreshed the Python 3.13 dependency snapshot, and checked the Python environments with `pip-audit`. The frontend build and test toolchain now requires Node.js 20, 22, or 24 and newer. CI uses Node.js 22.
+
 Update on 2026-12-11 (session 14, branch `feat/monochrome-preflight`, not merged): new black-and-white design modelled on the Focus Flight app (D59) and a preflight check that opens at every start (D60): connect, safety and E-STOP practice, site and clock, level and home, calibration moves, star alignment. The check now runs over a live 3D stage (D61): the camera flies to each step, zooms in for the E-STOP practice, rises from the mount to a dot-matrix Earth with the site pinned on it and back, and the range stops can be clicked in the sky. `scripts/test.sh` and all five browser E2E scripts passed. Real hardware, a real phone and screen readers are not verified.
 
 Update on 2026-11-13: removed the sky map's star twinkle animation after reports of random blinking. Stars still dim near the horizon. The browser smoke test checks that a bright star at a fixed altitude keeps the same brightness and size across frames.

@@ -39,7 +39,8 @@
 4. Session 11 follow-ups: audit the settings sheet with a screen reader; consider a "Follow mount" toggle in the
    map toolbar instead of the layer row.
 5. Plate solving from uploaded real images (camera frames), with distortion-tolerance tests on public-domain sky
-   images.
+   images. Track an upstream `cedar-solve` release that supports current Pillow and NumPy versions so the extra can
+   install through pip's dependency resolver.
 6. Pointing model: add cone-error and axis non-perpendicularity terms once real measurements exist.
 7. HTTPS for LAN mode (self-signed certificate or a reverse-proxy guide) so the password is not sent in clear text.
 8. Physical bench test with an ESP32 implementing OSM/1 (see the docs/hardware.md integration plan). **Blocked by
@@ -47,6 +48,7 @@
 
 ## Completed follow-ups
 
+- Cleared the five npm audit findings by upgrading Vite and Vitest, and audited the updated Python environments.
 - Fixed the idle simulator's blinking mount crosshair and added a browser regression at maximum sky-map zoom-out.
 - Removed star blinking in the sky map and added a browser regression for steady brightness and size.
 - Cut idle CPU: the sky map caches its static layer and redraws on change (idle ~1 present/s) and the 3D view renders on

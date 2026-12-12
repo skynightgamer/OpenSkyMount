@@ -11,7 +11,7 @@ async function decodeGreyPng(path: string): Promise<MwMap> {
   let off = 8;
   let w = 0;
   let h = 0;
-  const idat: Uint8Array[] = [];
+  const idat: Uint8Array<ArrayBuffer>[] = [];
   while (off < buf.length) {
     const len = dv.getUint32(off);
     const type = String.fromCharCode(...buf.subarray(off + 4, off + 8));

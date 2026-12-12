@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-time setup: Python backend venv + frontend build. Needs Python >= 3.11 and Node >= 18.
+# One-time setup: Python backend venv + frontend build. See README.md for supported Python and Node versions.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 python3 -m venv backend/.venv

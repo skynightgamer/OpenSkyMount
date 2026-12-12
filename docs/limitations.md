@@ -31,7 +31,8 @@
 - **ASCOM Alpaca**: no `MoveAxis`, pulse guiding, park or find-home yet; `SlewToCoordinates`/`Sync` do not require
   `Tracking=true` first (documented deviation). Tested with alpyca only, not with N.I.N.A./Stellarium or ConformU.
   Discovery is IPv4 only. With simulated time, Alpaca clients see the simulated clock.
-- **Plate solving**: experimental and validated only on synthetic images. It needs `cedar-solve`, installed with
-  `--no-deps`, plus a numpy-2 compatibility shim.
+- **Plate solving**: experimental and validated only on synthetic images. Use the optional install commands in
+  `scripts/setup.sh` for `cedar-solve` and install a current Pillow release. The solver's package metadata allows only
+  Pillow versions older than 9, which have known vulnerabilities. OpenSkyMount uses a NumPy 2 compatibility shim.
 - **Simulator idealisations**: homing and encoder re-referencing know which side of the backlash slack the gears
   sit on; the backlash compensation value equals the true simulated backlash.
