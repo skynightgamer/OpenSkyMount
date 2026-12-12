@@ -8,9 +8,10 @@ function fixed(id: string): { alt: number; az: number } {
   return { alt, az };
 }
 
-function mount(mode: string, alt: number, az: number, target: string | null): MountSnapshot {
+function mount(mode: string, alt: number, az: number, target: string | null, moving = false): MountSnapshot {
   return {
     mode,
+    driver: { alt_moving: moving, az_moving: moving },
     position: { alt, az, alt_axis: alt, az_axis: az, alt_rate: 0, az_rate: 0 },
     target: target ? { id: target, name: target, kind: "altaz", type: "", magnitude: null, constellation: null, ...fixed(target), alt_rate: 0, az_rate: 0 } : null,
   } as unknown as MountSnapshot;
@@ -27,6 +28,8 @@ describe("preflight range stops", () => {
   it("counts a stop only once the mount has stopped on it", () => {
     const east = RANGE_STOPS[0];
     expect(arrivedAt(mount("slewing", 30, 90, east.id), east)).toBe(false);
+    expect(arrivedAt(mount("emergency_stop", 30, 90, east.id), east)).toBe(false);
+    expect(arrivedAt(mount("idle", 30, 90, east.id, true), east)).toBe(false);
     expect(arrivedAt(mount("idle", 30.2, 89.6, east.id), east)).toBe(true);
     expect(arrivedAt(mount("idle", 30, 90, "altaz:30.0000,90.0000"), east)).toBe(true); // id as the server writes it
     expect(arrivedAt(mount("idle", 30, 90, "altaz:45,180"), RANGE_STOPS[1])).toBe(false); // target elsewhere

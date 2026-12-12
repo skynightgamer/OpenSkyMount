@@ -1,16 +1,12 @@
-// Startup tour ("Preflight", D60): a full-screen, step-by-step check that runs every time the app opens (it can be
-// turned off on its last page), over a live 3D stage of the mount whose camera follows the steps (D61, PreflightScene). Connect the telescope, practise the stops, check site and time, level and home, try a
-// few slow calibration moves, then align on stars. Each step reads the live state where it can (link, control, E-STOP,
-// homed, axis motion, alignment points), so the ticks follow what really happened; the physical checks (level,
-// balance, cables) are the person's own ticks, because software cannot see them.
-import { type ReactNode, useEffect, useRef, useState } from "react";
-import { fixedAngle } from "../format";
+// The startup preflight (D60) guides the operator through the mount setup over a live 3D stage (D61).
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { fixedAngle, formatDateTime, zoneLabel } from "../format";
 import PreflightScene from "../mount/PreflightScene";
-import { type MountSnapshot, canControl, command, getState, isController, requestControl, select, simNow, toast, useStore } from "../store";
+import { type MountSnapshot, type State, canControl, command, getState, isController, requestControl, select, simNow, toast, useStore } from "../store";
 import { Icon, Logo, type IconName } from "./Icon";
 import { ManualPad } from "./Panels";
 import { AlignmentTools } from "./Planner";
-import type { SettingsTab } from "./Settings";
+import { LocationPage, type SettingsTab } from "./Settings";
 
 const TOUR_KEY = "osm-tour"; // "off": do not open at startup
 
@@ -48,46 +44,36 @@ export function azDiff(a: number, b: number): number {
  * ("altaz:30.0000,90.0000"), so the stop is recognised by its fixed position rather than by its id. */
 export function arrivedAt(m: MountSnapshot | null, stop: { alt: number; az: number }): boolean {
   const t = m?.target;
-  if (!m || m.mode === "slewing" || t?.kind !== "altaz") return false;
+  if (m?.mode !== "idle" || m.driver.alt_moving || m.driver.az_moving || t?.kind !== "altaz") return false;
   const near = (alt: number, az: number) => Math.abs(alt - stop.alt) < 1 && azDiff(az, stop.az) < 1;
   return near(t.alt, t.az) && near(m.position.alt, m.position.az);
 }
 
 interface Ctx {
-  /** Mark a check by id (physical checks the person ticks, or events seen during this tour). */
   marks: Record<string, boolean>;
-  mark: (id: string, on?: boolean) => void;
+  mark: (id: string) => void;
   openSettings: (t: SettingsTab) => void;
-  close: () => void;
   openGuide: () => void;
 }
+
+type StepReport = { label: string; tone?: "ok" | "warn" };
 
 interface StepDef {
   id: string;
   stage: string;
   title: string;
   icon: IconName;
-  done: (s: ReturnType<typeof getState>, marks: Record<string, boolean>) => boolean;
-  body: (c: Ctx) => ReactNode;
+  report: (s: State, marks: Ctx["marks"]) => StepReport;
+  body?: (c: Ctx) => ReactNode;
 }
 
 const LATCHED = ["emergency_stop", "fault", "disconnected"];
 
-// ------------------------------------------------------------------ small parts
-function Check({ id, c, children, hint }: { id: string; c: Ctx; children: ReactNode; hint?: ReactNode }) {
-  const on = !!c.marks[id];
+function Guideline({ icon, children, hint }: { icon: IconName; children: ReactNode; hint: ReactNode }) {
   return (
-    <li className={`tour-check${on ? " on" : ""}`}>
-      <label>
-        <input type="checkbox" checked={on} onChange={() => c.mark(id, !on)} />
-        <span className="tour-box" aria-hidden="true">
-          {on && <Icon name="check" size={13} />}
-        </span>
-        <span>
-          {children}
-          {hint && <small>{hint}</small>}
-        </span>
-      </label>
+    <li>
+      <Icon name={icon} size={16} />
+      <div><strong>{children}</strong><small>{hint}</small></div>
     </li>
   );
 }
@@ -96,12 +82,35 @@ function Status({ ok, children, busy = false }: { ok: boolean; busy?: boolean; c
   return <span className={`tour-status${ok ? " ok" : busy ? " busy" : ""}`}>{children}</span>;
 }
 
+function connected(s: State): boolean {
+  return s.connection === "open" && !!s.mount?.driver.connected;
+}
+
+function homing(m: MountSnapshot | null): boolean {
+  return m?.mode === "homing" || !!m?.driver.homing;
+}
+
+function motionBlock(s: State): string | null {
+  if (!connected(s) || s.mount?.mode === "disconnected") return "Connect the mount to enable motion.";
+  if (s.mount?.mode === "emergency_stop" || s.mount?.driver.estop) return "E-STOP is active. Open Safety to reset it.";
+  if (s.mount?.mode === "fault" || s.mount?.driver.faults.length) return "The mount reports a fault. Review it in the workspace.";
+  if (homing(s.mount)) return "Wait for the mount to finish homing.";
+  return null;
+}
+
+function clockSkew(clock: State["clock"], received: number): number | null {
+  return clock ? clock.wall + (performance.now() / 1000 - received) - Date.now() / 1000 : null;
+}
+
 function NeedControl() {
   const ctl = useStore((s) => isController(s));
   const allowed = useStore((s) => canControl(s));
-  const other = useStore((s) => (s.control?.controller && !isController(s) ? s.control.controller_name : null));
+  const online = useStore(connected);
+  const control = useStore((s) => s.control);
+  const other = control?.controller ? control.controller_name ?? "another client" : null;
   if (ctl) return null;
   if (!allowed) return <p className="tour-note">Your account is view only. You can read along; an operator has to make the moves.</p>;
+  if (!online) return null;
   return (
     <p className="tour-note">
       These buttons need control of the mount.{" "}
@@ -114,6 +123,7 @@ function NeedControl() {
 
 function useSunAlt(): number | null {
   const epoch = useStore((s) => s.clock?.epoch);
+  const site = useStore((s) => s.config?.config.observer);
   const [alt, setAlt] = useState<number | null>(null);
   useEffect(() => {
     let stop = false;
@@ -124,7 +134,7 @@ function useSunAlt(): number | null {
     return () => {
       stop = true;
     };
-  }, [epoch]);
+  }, [epoch, site]);
   return alt;
 }
 
@@ -143,7 +153,7 @@ function StepConnect(c: Ctx) {
   const ctl = useStore((s) => isController(s));
   const allowed = useStore((s) => canControl(s));
   const control = useStore((s) => s.control);
-  const other = control?.controller && !ctl ? control.controller_name : null;
+  const other = control?.controller && !ctl ? control.controller_name ?? "another client" : null;
   const online = conn === "open";
   return (
     <>
@@ -178,11 +188,11 @@ function StepConnect(c: Ctx) {
         <div className="pass-row">
           <span>
             <span className="pass-label">Control</span>
-            <span className="pass-ctl">{ctl ? "This device drives the mount" : other ? `${other} drives the mount` : allowed ? "Nobody is driving" : "View only (observer account)"}</span>
+            <span className="pass-ctl">{ctl ? "This device drives the mount" : other ? `${other} drives the mount` : !allowed ? "View only (observer account)" : online && driver?.connected ? "Continue to take control" : "Waiting for the mount"}</span>
           </span>
-          {allowed && !ctl && (
-            <button className="primary" onClick={() => (other ? confirm(`Take control from ${other}?`) && requestControl(true) : requestControl(false))}>
-              {other ? "Take over" : "Take control"}
+          {allowed && other && online && driver?.connected && (
+            <button onClick={() => confirm(`Take control from ${other}?`) && requestControl(true)}>
+              Take over
             </button>
           )}
           {ctl && <Status ok>You</Status>}
@@ -218,50 +228,39 @@ function StepConnect(c: Ctx) {
 // ------------------------------------------------------------------ 2. safety
 function StepSafety(c: Ctx) {
   const mode = useStore((s) => s.mount?.mode);
+  const estopped = useStore((s) => s.mount?.mode === "emergency_stop" || !!s.mount?.driver.estop);
   const ctl = useStore((s) => isController(s));
   const simulated = useStore((s) => !!s.config?.capabilities.simulated);
-  const az = useStore((s) => s.mount?.limits);
-  const estopped = mode === "emergency_stop";
+  const practice = c.marks["estop-practice"];
+  const stopped = c.marks["estop-seen"];
+  const mark = c.mark;
   useEffect(() => {
-    if (estopped) c.mark("estop-pressed");
-    else if (c.marks["estop-pressed"] && mode && !LATCHED.includes(mode)) c.mark("estop-reset");
-  }, [estopped, mode]);
+    mark("safety-seen");
+    if (practice && estopped) mark("estop-seen");
+    if (stopped && !estopped && mode && !LATCHED.includes(mode)) mark("estop-reset");
+  }, [estopped, mode, practice, stopped, mark]);
   return (
     <>
-      <ul className="tour-checks">
-        <Check id="clear" c={c} hint="People, walls, the tripod legs and the pier.">
-          Nothing is within reach of the tube's swing
-        </Check>
-        <Check id="cables" c={c} hint={az ? `Azimuth may turn ${az.az_min.toFixed(0)}° to +${az.az_max.toFixed(0)}° from north before it must unwind.` : undefined}>
-          Cables hang loose, with slack for more than a full turn
-        </Check>
+      <ul className="tour-guidelines tour-card">
+        <Guideline icon="shield" hint="Keep people and objects clear of the tube, tripod and pier.">Clear the swing area</Guideline>
+        <Guideline icon="plug" hint="Leave enough slack for the mount's full range of motion.">Check the cable slack</Guideline>
         {!simulated && (
-          <Check id="power" c={c} hint="Software E-STOP needs a working link; a hardware switch does not.">
-            The power switch or a hardware stop is within reach
-          </Check>
+          <Guideline icon="remote" hint="Keep the mount's hardware stop or power switch within reach.">Locate the hardware stop</Guideline>
         )}
       </ul>
       <div className="tour-card">
         <div className="tour-card-head">
-          <strong>Practise E-STOP</strong>
-          <Status ok={!!c.marks["estop-reset"]}>{c.marks["estop-reset"] ? "Practised" : estopped ? "Stopped" : "Not yet"}</Status>
+          <strong>{simulated ? "Practise stopping" : "Stopping the mount"}</strong>
+          {estopped ? <Status ok={false}>E-STOP active</Status> : c.marks["estop-reset"] && <Status ok>Practised</Status>}
         </div>
-        <p>
-          E-STOP halts both axes at once from any phone or computer, even without control, and blocks motion until the
-          driving device presses Reset. <strong>Stop</strong> brakes smoothly and ends GoTo and tracking.
-        </p>
-        <div className="tour-actions">
-          {estopped ? (
+        <p>Use <strong>Stop</strong> to end a normal slew or tracking. <strong>E-STOP</strong> blocks motion until the operator resets it.</p>
+        {estopped ? (
+          <div className="tour-actions">
             <button className="primary" disabled={!ctl} onClick={() => command("reset")}>
-              Reset
+              Reset E-STOP
             </button>
-          ) : (
-            <button className="estop tour-estop" onClick={() => command("estop")}>
-              E-STOP
-            </button>
-          )}
-          {estopped && <span className="tour-hint">{ctl ? "Motion is blocked. Press Reset to release it." : "Motion is blocked until the driving device presses Reset."}</span>}
-        </div>
+          </div>
+        ) : simulated && !c.marks["estop-reset"] && <p>Try E-STOP in the header, then reset it here.</p>}
         {estopped && <NeedControl />}
       </div>
     </>
@@ -269,106 +268,75 @@ function StepSafety(c: Ctx) {
 }
 
 // ------------------------------------------------------------------ 3. site and time
-function StepSite(c: Ctx) {
+function StepSite() {
   const site = useStore((s) => s.config?.config.observer);
   const ctl = useStore((s) => isController(s));
   const clock = useStore((s) => s.clock);
   const received = useStore((s) => s.clockReceived);
+  const zone = useStore((s) => s.prefs.timeZone);
+  const warp = useStore((s) => !!s.config?.capabilities.supports_time_warp);
   const sunAlt = useSunAlt();
-  const [busy, setBusy] = useState(false);
-  // Server wall clock minus this device's clock (the link delay adds a little).
-  const skew = clock ? clock.wall + (performance.now() / 1000 - received) - Date.now() / 1000 : null;
+  const [draft, setDraft] = useState<NonNullable<typeof site> | null>(null);
+  const [saving, setSaving] = useState(false);
+  const skew = clockSkew(clock, received);
   const skewOk = skew != null && Math.abs(skew) < 2;
-  const useMine = () => {
-    if (!navigator.geolocation) return toast("This browser cannot share its location", "error");
-    setBusy(true);
-    navigator.geolocation.getCurrentPosition(
-      async (p) => {
-        const r = await command("set_config", {
-          observer: { latitude: +p.coords.latitude.toFixed(4), longitude: +p.coords.longitude.toFixed(4), elevation_m: Math.round(p.coords.altitude ?? site?.elevation_m ?? 0), name: "My location" },
-        });
-        setBusy(false);
-        if (r.ok) toast("Location saved");
-      },
-      (e) => {
-        setBusy(false);
-        toast(`Location unavailable: ${e.message}`, "error");
-      },
-      { timeout: 15000 },
-    );
-  };
   return (
     <>
-      <div className="tour-stats">
-        <div>
-          <small>Latitude</small>
-          <strong>{site ? `${Math.abs(site.latitude).toFixed(3)}° ${site.latitude >= 0 ? "N" : "S"}` : "…"}</strong>
+      <div className="tour-card">
+        <div className="tour-card-head">
+          <strong>{site?.name ?? "Waiting for location"}</strong>
+          {site && !draft && <button onClick={() => setDraft(site)}>Edit location</button>}
         </div>
-        <div>
-          <small>Longitude</small>
-          <strong>{site ? `${Math.abs(site.longitude).toFixed(3)}° ${site.longitude >= 0 ? "E" : "W"}` : "…"}</strong>
-        </div>
-        <div>
-          <small>Server clock</small>
-          <strong>{skew == null ? "…" : skewOk ? "In sync" : `${skew > 0 ? "+" : "−"}${Math.abs(skew).toFixed(0)} s`}</strong>
-        </div>
-        <div>
-          <small>Sun</small>
-          <strong>{sunAlt == null ? "…" : sunAlt < -12 ? "Dark" : sunAlt < 0 ? "Twilight" : "Up"}</strong>
-        </div>
+        {site && <p>{Math.abs(site.latitude).toFixed(3)}° {site.latitude >= 0 ? "N" : "S"} · {Math.abs(site.longitude).toFixed(3)}° {site.longitude >= 0 ? "E" : "W"} · {site.elevation_m} m</p>}
+        {draft && (
+          <form className="tour-location" onSubmit={async (e) => {
+            e.preventDefault();
+            setSaving(true);
+            const result = await command("set_config", { observer: draft });
+            setSaving(false);
+            if (result.ok) setDraft(null);
+          }}>
+            <LocationPage obs={draft} setObs={(obs) => setDraft((current) => current && obs)} />
+            <div className="tour-actions">
+              <button type="submit" className="primary" disabled={!ctl || saving}>{saving ? "Saving…" : "Save location"}</button>
+              <button type="button" disabled={saving} onClick={() => setDraft(null)}>Cancel</button>
+            </div>
+          </form>
+        )}
       </div>
-      <p className="tour-fact">
-        <Icon name="pin" /> {site ? `${site.name} · ${site.elevation_m} m above sea level` : "…"}
-      </p>
+      <div className="tour-card">
+        <div className="tour-card-head">
+          <strong>{clock?.live ? "Observing time" : clock ? "Simulated time" : "Waiting for time"}</strong>
+          {clock && <Status ok={skewOk}>{skew == null ? "Checking clock…" : skewOk ? "Clock in sync" : "Clock differs"}</Status>}
+        </div>
+        {clock && <p>{formatDateTime(clock.time, zone)} {zoneLabel(clock.time, zone)}{sunAlt == null ? "" : ` · ${sunAlt < -12 ? "Dark" : sunAlt < 0 ? "Twilight" : "Sun up"}`}</p>}
+        {clock && !clock.live && warp && <div className="tour-actions"><button onClick={() => command("set_clock", { live: true })} disabled={!ctl}>Use live time</button></div>}
+      </div>
       {skew != null && !skewOk && (
         <p className="tour-note warn">
-          The server's clock and this device's clock differ by {Math.abs(skew).toFixed(0)} s. One minute of clock error moves the
-          sky by up to 15′: set the server computer's time automatically (NTP).
+          The server and this device differ by {Math.abs(skew).toFixed(0)} seconds. Check automatic time on the server computer.
         </p>
       )}
-      {clock && !clock.live && <p className="tour-note">The simulator clock is not live (it runs at {clock.rate}× from a chosen time). Use the Time section to go back to live time.</p>}
-      <div className="tour-actions">
-        <button className="primary" onClick={useMine} disabled={!ctl || busy}>
-          {busy ? "Locating…" : "Use this device's location"}
-        </button>
-        <button onClick={() => c.openSettings("location")}>Enter coordinates…</button>
-      </div>
-      <ul className="tour-checks">
-        <Check id="site-ok" c={c}>
-          Location and time look right
-        </Check>
-      </ul>
-      <NeedControl />
+      {!ctl && (draft || (clock && !clock.live && warp)) && <NeedControl />}
     </>
   );
 }
 
 // ------------------------------------------------------------------ 4. level and home
-function StepLevel(c: Ctx) {
+function StepLevel() {
   const m = useStore((s) => s.mount);
-  const ctl = useStore((s) => isController(s));
+  const ctl = useStore(isController);
+  const blocked = useStore(motionBlock);
   const simulated = useStore((s) => !!s.config?.capabilities.simulated);
-  const homing = m?.mode === "homing" || !!m?.driver.homing;
-  const latched = LATCHED.includes(m?.mode ?? "disconnected");
+  const [requesting, setRequesting] = useState(false);
+  const active = requesting || homing(m);
+  const homed = !!m?.driver.connected && m.driver.homed && !active;
   return (
     <>
-      <ul className="tour-checks">
-        <Check id="level" c={c}>
-          The base is level (check with a bubble level)
-        </Check>
-        <Check id="balance" c={c} hint="With the clutch loose, the tube should stay where you leave it.">
-          The payload is balanced on the altitude axis
-        </Check>
-        <Check id="clamps" c={c}>
-          Clamps and clutches are tight
-        </Check>
-      </ul>
       <div className="tour-card">
         <div className="tour-card-head">
           <strong>Home position</strong>
-          <Status ok={!!m?.driver.homed && !homing} busy={homing}>
-            {homing ? "Homing…" : m?.driver.homed ? "Homed" : "Not homed"}
-          </Status>
+          <span role="status"><Status ok={homed} busy={active}>{active ? "Homing…" : homed ? "Homed" : "Not homed"}</Status></span>
         </div>
         <div className="tour-readout">
           <div>
@@ -380,135 +348,212 @@ function StepLevel(c: Ctx) {
             <strong className="num">{m ? `${m.position.az.toFixed(1)}°` : "—"}</strong>
           </div>
         </div>
-        {!simulated && <p>Home drives each axis to its home switch and resets the step counters, so the mount knows where its axes are.</p>}
+        <p>{simulated ? "Send both simulated axes to their home position." : "Level and secure the mount before homing. Both axes may move."}</p>
         <div className="tour-actions">
-          <button className="primary" disabled={!ctl || latched || homing} onClick={() => command("home")}>
-            <Icon name="compass" /> Home the mount
+          <button className="primary" disabled={!ctl || !!blocked || active || m?.mode === "slewing"} onClick={async () => {
+            setRequesting(true);
+            await command("home");
+            setRequesting(false);
+          }}>
+            <Icon name="compass" /> Home mount
           </button>
           <button className="stop" onClick={() => command("stop")}>
             Stop
           </button>
         </div>
       </div>
+      {blocked && !active && <p className="tour-note warn">{blocked}</p>}
+      <ul className="tour-guidelines tour-card">
+        <Guideline icon="compass" hint="Use a bubble level on the base.">Level the base</Guideline>
+        <Guideline icon="target" hint="Balance the payload around the altitude axis.">Balance the payload</Guideline>
+        <Guideline icon="check" hint="Check clamps and clutches before moving.">Secure the mount</Guideline>
+      </ul>
       <NeedControl />
     </>
   );
 }
 
 // ------------------------------------------------------------------ 5. calibration moves
-function StepMoves(c: Ctx) {
+const CALIBRATION = [
+  { id: "direction", label: "Direction" },
+  { id: "range", label: "Cable range" },
+  { id: "tracking", label: "Tracking" },
+  { id: "backlash", label: "Backlash" },
+] as const;
+type Calibration = typeof CALIBRATION[number]["id"];
+
+function StepMoves({
+  c,
+  active,
+  onSelect,
+  rangeTarget,
+  requestingRange,
+  onPickStop,
+}: {
+  c: Ctx;
+  active: Calibration;
+  onSelect: (id: Calibration) => void;
+  rangeTarget: string | null;
+  requestingRange: boolean;
+  onPickStop: (id: string) => void;
+}) {
   const m = useStore((s) => s.mount);
-  const ctl = useStore((s) => isController(s));
-  const maxRate = useStore((s) => s.mount?.limits.max_rate ?? 5);
-  const latched = LATCHED.includes(m?.mode ?? "disconnected");
-  const origin = useRef<{ alt: number; az: number } | null>(null);
-  const [busy, setBusy] = useState(false);
-  // Axis motion seen during this step (by the manual pad or anything else).
+  const ctl = useStore(isController);
+  const blocked = useStore(motionBlock);
+  const simulated = useStore((s) => !!s.config?.capabilities.simulated);
+  const origin = useRef<MountSnapshot["position"] | null>(null);
+  const lookup = useRef<AbortController | null>(null);
+  const [choosing, setChoosing] = useState(false);
+  const [trackingTarget, setTrackingTarget] = useState<string | null>(null);
+  const mark = c.mark;
+  const slewing = m?.mode === "slewing";
+  const canMove = ctl && !blocked && !slewing && !requestingRange;
+  const target = trackingTarget && m?.target?.id === trackingTarget ? m.target : null;
+  const tracking = m?.mode === "tracking" && !!target;
+  const directionSeen = c.marks["moved-alt"] && c.marks["moved-az"];
+  const rangeCount = RANGE_STOPS.filter((s) => c.marks[`stop-${s.id}`]).length;
+  const nextStop = RANGE_STOPS.find((s) => !c.marks[`stop-${s.id}`]);
+  const activeStop = RANGE_STOPS.find((s) => s.id === rangeTarget);
+  const movingToStop = activeStop && slewing && m.target?.kind === "altaz"
+    && m.target.alt === activeStop.alt && azDiff(m.target.az, activeStop.az) < 0.01;
+  const speed = Math.min(0.5, m?.limits.max_rate ?? 0.5);
   useEffect(() => {
-    if (!m) return;
-    if (!origin.current) origin.current = { alt: m.position.alt, az: m.position.az };
-    if (Math.abs(m.position.alt - origin.current.alt) > 0.3) c.mark("moved-alt");
-    if (azDiff(m.position.az, origin.current.az) > 0.3) c.mark("moved-az");
-    for (const stop of RANGE_STOPS) if (arrivedAt(m, stop)) c.mark(`stop-${stop.id}`);
-  }, [m]);
-  const goStop = async (id: string) => {
-    const a = await command("goto", { target: id, track: false });
-    if (a.ok) select(null);
-  };
+    if (active !== "direction" || !m) {
+      origin.current = null;
+      return;
+    }
+    const position = m.position;
+    if (m.mode !== "manual") {
+      origin.current = position;
+      return;
+    }
+    const start = origin.current ?? (origin.current = position);
+    if (Math.abs(position.alt_axis - start.alt_axis) > 0.3) mark("moved-alt");
+    if (azDiff(position.az_axis, start.az_axis) > 0.3) mark("moved-az");
+  }, [active, m, mark]);
+  useEffect(() => {
+    if (tracking) mark("tracking-seen");
+  }, [tracking, mark]);
+  useEffect(() => {
+    if (active !== "tracking") {
+      lookup.current?.abort();
+      setChoosing(false);
+    }
+  }, [active]);
+  useEffect(() => () => lookup.current?.abort(), []);
+
   const trackStar = async () => {
-    setBusy(true);
+    if (lookup.current) return;
+    const search = new AbortController();
+    lookup.current = search;
+    setChoosing(true);
     try {
       const now = simNow();
-      const r = await fetch(`/api/tonight?t=${now}&kind=star&min_alt=30&limit=10`);
+      const r = await fetch(`/api/tonight?t=${now}&kind=star&min_alt=30&limit=10`, { signal: search.signal });
+      if (!r.ok) throw new Error("star lookup failed");
       const d = (await r.json()) as { targets: { id: string; name: string; above_from: number; above_until: number }[] };
+      if (search.signal.aborted) return;
       const t = d.targets.find((x) => x.above_from <= now + 60 && x.above_until >= now + 600);
       if (!t) return toast("No bright star is high enough right now", "error");
+      const state = getState();
+      if (!isController(state) || motionBlock(state) || state.mount?.mode === "slewing") return;
+      const result = await command("goto", { target: t.id, track: true });
+      if (search.signal.aborted || !result.ok) return;
       select(t.id, true);
-      const a = await command("goto", { target: t.id, track: true });
-      if (a.ok) toast(`Slewing to ${t.name}, then tracking`);
+      setTrackingTarget(t.id);
     } catch {
-      toast("Could not reach the server", "error");
+      if (!search.signal.aborted) toast("Could not choose a tracking star", "error");
     } finally {
-      setBusy(false);
+      lookup.current = null;
+      if (!search.signal.aborted) setChoosing(false);
     }
   };
-  const speed = Math.min(0.5, maxRate);
+
   return (
     <>
-      <ol className="tour-legs">
-        <li>
-          <div className="tour-leg-head">
-            <strong>Direction check</strong>
-            <span className="tour-chips">
-              <Status ok={!!c.marks["moved-alt"]}>Alt</Status>
-              <Status ok={!!c.marks["moved-az"]}>Az</Status>
-            </span>
-          </div>
-          <p>
-            Hold <strong>▲</strong>: the tube should rise. Hold <strong>▶</strong>: it should turn clockwise seen from above (north
-            toward east). If an axis goes the wrong way, stop and reverse that motor's direction in the controller.
-          </p>
-          <ManualPad enabled={ctl && !latched} speed={speed} />
-          <ul className="tour-checks">
-            <Check id="direction" c={c}>
-              Both axes moved the right way
-            </Check>
-          </ul>
-        </li>
-        <li>
-          <div className="tour-leg-head">
-            <strong>Range and cable run</strong>
-            <span className="tour-chips">{RANGE_STOPS.filter((s) => c.marks[`stop-${s.id}`]).length}/{RANGE_STOPS.length}</span>
-          </div>
-          <p>Send the mount around the sky and watch the cables and the tube's clearance at each stop. Press Stop if anything snags.</p>
-          <div className="tour-stops">
-            {RANGE_STOPS.map((s) => (
-              <button key={s.id} disabled={!ctl || latched} className={c.marks[`stop-${s.id}`] ? "sel" : ""} onClick={() => void goStop(s.id)}>
-                {c.marks[`stop-${s.id}`] && <Icon name="check" size={14} />}
-                {s.label}
-              </button>
-            ))}
-            <button disabled={!ctl || latched} onClick={() => command("home")}>
-              Home
-            </button>
-            <button className="stop" onClick={() => command("stop")}>
-              Stop
-            </button>
-          </div>
-        </li>
-        <li>
-          <div className="tour-leg-head">
-            <strong>Backlash</strong>
-          </div>
-          <p>
-            At the slowest speed, nudge one axis one way and then back. The pause before the view moves again is the gear slack.
-            Measure it once per axis and enter it as the backlash value (Settings → Simulator).
-          </p>
-          <ul className="tour-checks">
-            <Check id="backlash" c={c}>
-              Backlash measured (or not needed yet)
-            </Check>
-          </ul>
-        </li>
-        <li>
-          <div className="tour-leg-head">
-            <strong>Tracking test</strong>
-            <Status ok={m?.mode === "tracking"}>{m?.mode === "tracking" ? "Tracking" : "Not tracking"}</Status>
-          </div>
-          <p>Send the mount to a bright star and let it track for a minute. The pointing error in the status line should stay small and steady.</p>
-          <div className="tour-actions">
-            <button disabled={!ctl || latched || busy} onClick={() => void trackStar()}>
-              <Icon name="target" /> {busy ? "Choosing a star…" : "Track a bright star"}
-            </button>
-            {m?.mode === "tracking" && m.target && (
-              <span className="tour-hint">
-                {m.target.name}
-                {m.tracking_error != null ? ` · error ${fixedAngle(m.tracking_error).trim()}` : ""}
+      <div className="tour-calibration-nav" role="group" aria-label="Calibration tests">
+        {CALIBRATION.map(({ id, label }) => (
+          <button key={id} className={id === active ? "sel" : ""} aria-pressed={id === active} onClick={() => onSelect(id)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <section className="tour-card tour-calibration" aria-label={CALIBRATION.find((test) => test.id === active)?.label}>
+        {active === "direction" && (
+          <>
+            <div className="tour-card-head">
+              <strong>Check both axes</strong>
+              <span className="tour-chips">
+                <Status ok={!!c.marks["moved-alt"]}>Altitude</Status>
+                <Status ok={!!c.marks["moved-az"]}>Azimuth</Status>
               </span>
+            </div>
+            <p>Hold <strong>↑</strong> to lift the tube. Hold <strong>→</strong> to turn it clockwise as viewed from above. Watch the mount as each axis moves.</p>
+            <ManualPad enabled={canMove && !choosing} speed={speed} />
+            <div className="tour-actions">
+              {c.marks.direction ? <Status ok>Direction confirmed</Status> : (
+                <button disabled={!directionSeen} onClick={() => { mark("direction"); onSelect("range"); }}>Both axes moved as expected</button>
+              )}
+            </div>
+          </>
+        )}
+        {active === "range" && (
+          <>
+            <div className="tour-card-head">
+              <strong>Watch the cable run</strong>
+              <Status ok={rangeCount === RANGE_STOPS.length}>{rangeCount}/{RANGE_STOPS.length} reached</Status>
+            </div>
+            <p>Choose a position here or on the 3D view. Watch the cables and the tube while the mount moves.</p>
+            <div className="tour-stops">
+              {RANGE_STOPS.map((stop) => (
+                <button key={stop.id} disabled={!canMove || choosing} className={stop === nextStop ? "primary" : ""} onClick={() => onPickStop(stop.id)}>
+                  {c.marks[`stop-${stop.id}`] && <Icon name="check" size={14} />}
+                  {stop.label}
+                </button>
+              ))}
+            </div>
+            {activeStop && (requestingRange || movingToStop) && (
+              <span role="status" className="tour-hint">Moving to {activeStop.label}</span>
             )}
-          </div>
-        </li>
-      </ol>
+            {!nextStop && <div className="tour-actions"><button onClick={() => onSelect("tracking")}>Try tracking</button></div>}
+          </>
+        )}
+        {active === "tracking" && (
+          <>
+            <div className="tour-card-head">
+              <strong>Follow a bright star</strong>
+              {target && (tracking || slewing) && <Status ok={tracking} busy={slewing}>{tracking ? "Tracking" : "Slewing…"}</Status>}
+            </div>
+            <p>Watch the pointing error after the slew. It should stay small and steady while the mount tracks.</p>
+            <div className="tour-actions">
+              <button className="primary" disabled={!canMove || choosing} onClick={() => void trackStar()}>
+                <Icon name="target" /> {choosing ? "Choosing a star…" : "Track a bright star"}
+              </button>
+              {target && (tracking || slewing) && (
+                <span className="tour-hint">
+                  {target.name}{tracking && m?.tracking_error != null ? ` · error ${fixedAngle(m.tracking_error).trim()}` : ""}
+                </span>
+              )}
+            </div>
+          </>
+        )}
+        {active === "backlash" && (
+          <>
+            <strong>Check for gear slack</strong>
+            <p>Hold an arrow until the view moves, then hold the opposite arrow. Watch for a pause before it moves again. Repeat on the other axis.</p>
+            <ManualPad enabled={canMove && !choosing} speed={Math.min(speed, 0.05)} />
+            {simulated && <p>You can adjust simulated backlash in Settings → Simulator.</p>}
+          </>
+        )}
+        <div className="tour-actions">
+          <button className="stop" onClick={() => {
+            lookup.current?.abort();
+            setChoosing(false);
+            void command("stop");
+          }}>Stop</button>
+        </div>
+      </section>
+      {blocked && <p className="tour-note warn">{blocked}</p>}
       <NeedControl />
     </>
   );
@@ -517,31 +562,19 @@ function StepMoves(c: Ctx) {
 // ------------------------------------------------------------------ 6. align
 function StepAlign() {
   const model = useStore((s) => s.mount?.pointing_model);
-  const ctl = useStore((s) => isController(s));
-  const latched = useStore((s) => LATCHED.includes(s.mount?.mode ?? "disconnected"));
+  const ctl = useStore(isController);
+  const blocked = useStore(motionBlock);
   const [speed, setSpeed] = useState(0.05);
   const n = model?.points.length ?? 0;
   const arc = (deg: number | null | undefined) => (deg == null ? "—" : deg < 1 / 60 ? `${(deg * 3600).toFixed(0)}″` : `${(deg * 60).toFixed(1)}′`);
   return (
     <>
-      <div className="tour-stats three">
-        <div>
-          <small>Stars</small>
-          <strong>{n}</strong>
-        </div>
-        <div>
-          <small>RMS error</small>
-          <strong>{n > 1 ? arc(model?.rms) : "—"}</strong>
-        </div>
-        <div>
-          <small>Base tilt</small>
-          <strong>{model && n >= model.tilt_min_points ? `${model.tilt.toFixed(2)}°` : "not fitted"}</strong>
-        </div>
-      </div>
       <AlignmentTools
+        startLabel="Start alignment"
+        motionBlocked={!!blocked}
         pad={
           <div className="tour-align-pad">
-            <ManualPad enabled={ctl && !latched} speed={speed} />
+            <ManualPad enabled={ctl && !blocked} speed={speed} />
             <div className="seg" role="radiogroup" aria-label="Centring speed">
               {[0.05, 0.5].map((r) => (
                 <button key={r} role="radio" aria-checked={speed === r} className={speed === r ? "sel" : ""} onClick={() => setSpeed(r)}>
@@ -557,22 +590,40 @@ function StepAlign() {
           Stop
         </button>
       </div>
+      {n > 0 && (
+        <div className="tour-stats three">
+          <div>
+            <small>Stars</small>
+            <strong>{n}</strong>
+          </div>
+          <div>
+            <small>RMS error</small>
+            <strong>{n > 1 ? arc(model?.rms) : "—"}</strong>
+          </div>
+          <div>
+            <small>Base tilt</small>
+            <strong>{model && n >= model.tilt_min_points ? `${model.tilt.toFixed(2)}°` : "Not fitted"}</strong>
+          </div>
+        </div>
+      )}
+      {blocked && <p className="tour-note warn">{blocked}</p>}
       <NeedControl />
     </>
   );
 }
 
 // ------------------------------------------------------------------ 7. ready
-function StepReady({ c, steps, onJump }: { c: Ctx; steps: StepDef[]; onJump: (i: number) => void }) {
-  const st = useStore((s) => s);
+function StepReady({ c, reports, blocked, onJump }: { c: Ctx; reports: StepReport[]; blocked: string | null; onJump: (i: number) => void }) {
   const simulated = useStore((s) => !!s.config?.capabilities.simulated);
   const info = useStore((s) => s.authInfo);
   const [atStartup, setAtStartup] = useState(tourAtStartup);
   return (
     <>
+      {blocked && <p className="tour-note warn" role="status">{blocked}</p>}
       <ul className="tour-manifest">
-        {steps.slice(0, -1).map((s, i) => {
-          const ok = s.done(st, c.marks);
+        {STEPS.slice(0, -1).map((s, i) => {
+          const { label, tone } = reports[i];
+          const ok = tone === "ok";
           return (
             <li key={s.id}>
               <button onClick={() => onJump(i)}>
@@ -580,7 +631,7 @@ function StepReady({ c, steps, onJump }: { c: Ctx; steps: StepDef[]; onJump: (i:
                   <Icon name={ok ? "check" : s.icon} size={14} />
                 </span>
                 <span className="tour-mf-name">{s.stage}</span>
-                <span className="tour-mf-state">{ok ? "Checked" : "Skipped"}</span>
+                <span className={`tour-mf-state${tone === "warn" ? " warn" : ""}`}>{label}</span>
               </button>
             </li>
           );
@@ -623,7 +674,12 @@ const STEPS: StepDef[] = [
     stage: "Connect",
     title: "Connect your telescope",
     icon: "plug",
-    done: (s) => s.connection === "open" && !!s.mount?.driver.connected && (isController(s) || !canControl(s)),
+    report: (s) => {
+      if (!connected(s)) return { label: "Mount offline", tone: "warn" };
+      if (!canControl(s)) return { label: "View only" };
+      if (isController(s)) return { label: "In control", tone: "ok" };
+      return { label: s.control?.controller ? "Other operator" : "Control available" };
+    },
     body: (c) => <StepConnect {...c} />,
   },
   {
@@ -631,7 +687,11 @@ const STEPS: StepDef[] = [
     stage: "Safety",
     title: "Know how to stop",
     icon: "shield",
-    done: (_, k) => !!k["estop-reset"] && !!k.clear && !!k.cables,
+    report: (s, marks) => {
+      if (s.mount?.mode === "emergency_stop" || s.mount?.driver.estop) return { label: "E-STOP active", tone: "warn" };
+      if (marks["estop-reset"]) return { label: "Stop practised", tone: "ok" };
+      return { label: marks["safety-seen"] ? "Guidance shown" : "Pending" };
+    },
     body: (c) => <StepSafety {...c} />,
   },
   {
@@ -639,31 +699,49 @@ const STEPS: StepDef[] = [
     stage: "Site & time",
     title: "Check where and when",
     icon: "pin",
-    done: (_, k) => !!k["site-ok"],
-    body: (c) => <StepSite {...c} />,
+    report: (s) => {
+      const skew = clockSkew(s.clock, s.clockReceived);
+      if (skew == null || !s.config?.config.observer || s.connection !== "open") return { label: "Pending" };
+      if (Math.abs(skew) >= 2) return { label: "Clock differs", tone: "warn" };
+      return s.clock?.live ? { label: "Site set · clock in sync", tone: "ok" } : { label: "Simulated time" };
+    },
+    body: () => <StepSite />,
   },
   {
     id: "level",
     stage: "Level & home",
     title: "Level the base, then home",
     icon: "compass",
-    done: (s, k) => !!k.level && !!s.mount?.driver.homed && s.mount.mode !== "homing",
-    body: (c) => <StepLevel {...c} />,
+    report: (s) => {
+      if (!connected(s)) return { label: "Pending" };
+      if (homing(s.mount)) return { label: "Homing…" };
+      return s.mount?.driver.homed ? { label: "Homed", tone: "ok" } : { label: "Home pending" };
+    },
+    body: () => <StepLevel />,
   },
   {
     id: "moves",
     stage: "Test moves",
     title: "Calibration moves",
     icon: "remote",
-    done: (_, k) => !!k["moved-alt"] && !!k["moved-az"] && !!k.direction && RANGE_STOPS.filter((s) => k[`stop-${s.id}`]).length >= 2,
-    body: (c) => <StepMoves {...c} />,
+    report: (_, marks) => {
+      const count = RANGE_STOPS.filter((s) => marks[`stop-${s.id}`]).length;
+      if (marks.direction && count === RANGE_STOPS.length) return { label: "Direction & range checked", tone: "ok" };
+      if (count) return { label: `${marks.direction ? "Direction checked · " : ""}${count}/${RANGE_STOPS.length} range stops` };
+      if (marks.direction) return { label: "Direction checked" };
+      return { label: marks["tracking-seen"] ? "Tracking observed" : "Pending" };
+    },
   },
   {
     id: "align",
     stage: "Align",
     title: "Align on the stars",
     icon: "sparkle",
-    done: (s) => (s.mount?.pointing_model.points.length ?? 0) > 0,
+    report: (s) => {
+      const count = s.mount?.pointing_model.points.length ?? 0;
+      if (!count) return { label: "Pending" };
+      return { label: `${count} alignment ${count === 1 ? "point" : "points"}`, tone: "ok" };
+    },
     body: () => <StepAlign />,
   },
   {
@@ -671,8 +749,7 @@ const STEPS: StepDef[] = [
     stage: "Ready",
     title: "Clear for observing",
     icon: "check",
-    done: () => true,
-    body: () => null,
+    report: () => ({ label: "" }),
   },
 ];
 
@@ -689,6 +766,9 @@ export function Preflight({
 }) {
   const [step, setStep] = useState(0);
   const [marks, setMarks] = useState<Record<string, boolean>>({});
+  const [calibration, setCalibration] = useState<Calibration>("direction");
+  const [rangeTarget, setRangeTarget] = useState<string | null>(null);
+  const [requestingRange, setRequestingRange] = useState(false);
   const st = useStore((s) => s);
   const primary = useRef<HTMLButtonElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
@@ -705,7 +785,15 @@ export function Preflight({
     else heading.current?.focus();
     first.current = false;
   }, [step]);
-  const mark = (id: string, on = true) => setMarks((m) => (!!m[id] === on ? m : { ...m, [id]: on }));
+  const mark = useCallback((id: string) => setMarks((m) => (m[id] ? m : { ...m, [id]: true })), []);
+  useEffect(() => {
+    if (!rangeTarget || requestingRange) return;
+    const stop = RANGE_STOPS.find((stop) => stop.id === rangeTarget);
+    if (connected(st) && stop && arrivedAt(st.mount, stop)) {
+      mark(`stop-${rangeTarget}`);
+      setRangeTarget(null);
+    }
+  }, [st, rangeTarget, requestingRange, mark]);
   const ctx: Ctx = {
     marks,
     mark,
@@ -713,23 +801,44 @@ export function Preflight({
       onClose();
       onOpenSettings(t);
     },
-    close: onClose,
     openGuide: () => {
       onClose();
       onGuide();
     },
   };
-  // A range stop ring clicked in the 3D stage (Test moves).
+  const def = STEPS[step];
   const pickStop = async (id: string) => {
+    if (closing || requestingRange) return;
+    setCalibration("range");
     const s = getState();
     if (!isController(s)) return toast(canControl(s) ? "Take control of the mount first" : "Your account is view only", "error");
-    if (LATCHED.includes(s.mount?.mode ?? "disconnected")) return toast("The mount is stopped: reset it first", "error");
+    const blocked = motionBlock(s);
+    if (blocked) return toast(blocked, "error");
+    if (s.mount?.mode === "slewing") return toast("Wait for the current slew or press Stop", "error");
+    setRangeTarget(id);
+    setRequestingRange(true);
     const a = await command("goto", { target: id, track: false });
+    setRequestingRange(false);
     if (a.ok) select(null);
+    else setRangeTarget(null);
   };
-  const def = STEPS[step];
+  const advance = () => {
+    if (def.id === "connect") {
+      const s = getState();
+      if (connected(s) && canControl(s) && s.control && !s.control.controller) requestControl(false);
+    }
+    setStep(step + 1);
+  };
+  const emergencyStop = async () => {
+    const s = getState();
+    const practise = def.id === "safety" && s.config?.capabilities.simulated && s.mount?.mode !== "emergency_stop";
+    const result = await command("estop");
+    if (practise && result.ok) mark("estop-practice");
+  };
   const last = step === STEPS.length - 1;
-  const done = def.done(st, marks);
+  const reports = STEPS.map((s) => s.report(st, marks));
+  const blocked = last ? motionBlock(st) ?? (isController(st) ? null : canControl(st) ? "Take control before commanding the mount." : "This account has view-only access.") : null;
+  const title = blocked ? "Review preflight" : def.title;
   const progress = step / (STEPS.length - 1);
   return (
     <div className="tour" role="dialog" aria-modal="true" aria-labelledby="tour-title" data-state={closing ? "closing" : "open"} aria-hidden={closing || undefined}>
@@ -741,7 +850,7 @@ export function Preflight({
         </div>
         <ol className="tour-stages" aria-label="Steps">
           {STEPS.map((s, i) => {
-            const ok = s.done(st, marks) && i < STEPS.length - 1;
+            const ok = reports[i].tone === "ok";
             return (
               <li key={s.id} className={`${i === step ? "cur" : ""}${ok ? " done" : ""}${i < step ? " past" : ""}`}>
                 <button onClick={() => setStep(i)} aria-current={i === step ? "step" : undefined} aria-label={`Step ${i + 1}: ${s.stage}${ok ? " (checked)" : ""}`}>
@@ -754,18 +863,22 @@ export function Preflight({
             );
           })}
         </ol>
-        <button className="ghost tour-skip" onClick={onClose}>
-          Skip
-        </button>
+        <div className="tour-header-actions">
+          <button className="estop" onClick={() => void emergencyStop()}>E-STOP</button>
+          <button className="ghost" onClick={onClose} aria-label="Exit preflight" title="Exit preflight">Exit</button>
+        </div>
       </header>
       <main className="tour-main" key={def.id}>
         <div className="tour-col">
           <section className="tour-copy">
             <h1 id="tour-title" ref={heading} tabIndex={-1}>
-              {def.title}
+              {title}
             </h1>
           </section>
-          <section className="tour-panel">{last ? <StepReady c={ctx} steps={STEPS} onJump={setStep} /> : def.body(ctx)}</section>
+          <section className="tour-panel">
+            {last ? <StepReady c={ctx} reports={reports} blocked={blocked} onJump={setStep} /> : def.body?.(ctx)}
+            {def.id === "moves" && <StepMoves c={ctx} active={calibration} onSelect={setCalibration} rangeTarget={rangeTarget} requestingRange={requestingRange} onPickStop={(id) => void pickStop(id)} />}
+          </section>
         </div>
       </main>
       <footer className="tour-foot">
@@ -778,11 +891,11 @@ export function Preflight({
         </div>
         {last ? (
           <button ref={primary} className="primary big" onClick={onClose}>
-            Start observing
+            {blocked ? "Open workspace" : "Start observing"}
           </button>
         ) : (
-          <button ref={primary} className={`big${done ? " primary" : ""}`} onClick={() => setStep(step + 1)}>
-            {done ? "Continue" : "Skip for now"} <Icon name="right" />
+          <button ref={primary} className="primary big" onClick={advance}>
+            Continue <Icon name="right" />
           </button>
         )}
       </footer>

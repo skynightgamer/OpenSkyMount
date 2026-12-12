@@ -1,6 +1,6 @@
 # Next tasks (ordered)
 
-0000. Session 14 follow-ups: walk through the preflight check on a real mount (wording of the level/balance/backlash
+0000. Preflight follow-ups: try the guided calibration sequence with first-time and returning operators. Walk through the preflight check on a real mount (wording of the level/balance/backlash
    steps, the direction check on hardware, whether the range stops suit a real cable run) and on a real phone; audit it with
    a screen reader (focus moves to each step's heading); let the backlash step measure the slack itself (nudge, watch the
    encoder) instead of a manual tick; a per-site option to choose the range-test positions; check the monochrome palette in
@@ -48,6 +48,7 @@
 
 ## Completed follow-ups
 
+- Simplified preflight navigation, added inline site editing, and organized the existing home, calibration and alignment controls as guided actions.
 - Cleared the five npm audit findings by upgrading Vite and Vitest, and audited the updated Python environments.
 - Fixed the idle simulator's blinking mount crosshair and added a browser regression at maximum sky-map zoom-out.
 - Removed star blinking in the sky map and added a browser regression for steady brightness and size.

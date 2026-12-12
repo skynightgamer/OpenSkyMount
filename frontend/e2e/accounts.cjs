@@ -27,48 +27,109 @@ async function logoutVia(page) {
   const errors = [];
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
+  let mountSocket;
   page.on("pageerror", (e) => errors.push(e.message));
+  page.on("websocket", (socket) => {
+    if (new URL(socket.url()).pathname === "/ws") mountSocket = socket;
+  });
 
   // 1. Every visit opens the preflight check: connect, practise E-STOP, then hand over to the setup guide.
   await page.goto(base);
   const tour = page.getByRole("dialog", { name: "Connect your telescope" });
   await tour.waitFor();
-  await tour.getByText("Simulated mount: real hardware behaviour is not verified").waitFor();
+  await tour.getByText("Continue to take control").waitFor();
   if (shots) await page.screenshot({ path: `${shots}/preflight.png` });
-  await tour.getByRole("button", { name: "Take control" }).click();
-  await tour.getByText("This device drives the mount").waitFor();
-  await page.getByRole("button", { name: "Continue" }).click(); // the step counts as done from the live control state
+  await tour.getByRole("button", { name: "Continue", exact: true }).click();
   const safety = page.getByRole("dialog", { name: "Know how to stop" });
   await safety.waitFor();
+  await safety.getByRole("button", { name: "Continue", exact: true }).waitFor();
+  if (await safety.getByRole("checkbox").count()) throw new Error("safety required acknowledgement boxes");
   await safety.getByRole("button", { name: "E-STOP" }).click();
-  await safety.getByRole("button", { name: "Reset" }).click();
+  await safety.getByRole("button", { name: "Reset E-STOP" }).click(); // enabled only after Continue took control
   await safety.getByText("Practised").waitFor();
-  await safety.getByText("Nothing is within reach of the tube's swing").click();
-  await safety.getByText("Cables hang loose").click();
-  await page.getByRole("button", { name: "Continue" }).waitFor();
   if (shots) await page.screenshot({ path: `${shots}/preflight-safety.png` });
+
+  // A second device can read along. Continue never takes control from the current driver.
+  const phoneCtx = await browser.newContext({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+  const phone = await phoneCtx.newPage();
+  phone.on("pageerror", (e) => errors.push(e.message));
+  await phone.goto(base);
+  const phoneTour = phone.getByRole("dialog", { name: "Connect your telescope" });
+  await phoneTour.getByRole("button", { name: "Take over" }).waitFor();
+  await phoneTour.getByRole("button", { name: "Continue", exact: true }).click();
+  await phone.getByRole("button", { name: /^Step 7: Ready/ }).click();
+  const phoneReady = phone.getByRole("dialog", { name: "Review preflight" });
+  await phoneReady.getByRole("button", { name: /^Connect\s*Other operator/ }).waitFor();
+  await phoneReady.getByRole("button", { name: "E-STOP", exact: true }).waitFor();
+  if (shots) await phone.screenshot({ path: `${shots}/preflight-phone.png`, animations: "disabled" });
+  await phoneReady.getByRole("button", { name: "Exit preflight" }).click();
+  await phone.locator(".tour").waitFor({ state: "detached" });
+  await phoneCtx.close();
+
   // It comes back on the next visit.
   await page.reload();
   const again = page.getByRole("dialog", { name: "Connect your telescope" });
-  await again.waitFor();
-  await again.getByRole("button", { name: "Take control" }).click(); // a reload is a new client: control is free again
-  await again.getByText("This device drives the mount").waitFor();
+  await again.getByText("Continue to take control").waitFor();
+  await again.getByRole("button", { name: "Continue", exact: true }).click();
   // The 3D stage (D61): the live mount, then the zoom out to the Earth with the site pinned on it, then the range
   // stops in the sky on the test moves.
   await page.waitForFunction(() => +(document.querySelector(".tour-stage")?.dataset.renders ?? 0) > 0);
-  await page.getByRole("button", { name: /^Step 3: Site/ }).click();
-  await page.getByRole("dialog", { name: "Check where and when" }).waitFor();
+  await safety.getByRole("button", { name: "Continue", exact: true }).click();
+  const site = page.getByRole("dialog", { name: "Check where and when" });
+  await site.getByRole("button", { name: "Edit location" }).click();
+  await site.getByLabel("Name", { exact: true }).fill("Preflight test site");
+  await site.getByRole("button", { name: "Save location" }).click();
+  await site.locator(".tour-panel").getByText("Preflight test site", { exact: true }).waitFor();
+  if (await site.getByRole("checkbox").count()) throw new Error("site required acknowledgement");
   await page.waitForFunction(() => +(document.querySelector(".tour-tag.tt-site")?.style.opacity ?? 0) > 0.9, null, { timeout: 20000 });
   const siteTag = await page.locator(".tour-tag.tt-site").textContent();
   if (!/\d\.\d{3}° [NS] · \d+\.\d{3}° [EW]$/.test(siteTag)) throw new Error(`site tag on the globe: ${siteTag}`);
   if (shots) await page.screenshot({ path: `${shots}/preflight-globe.png` });
-  await page.getByRole("button", { name: /^Step 5: Test moves/ }).click();
+  await site.getByRole("button", { name: "Continue", exact: true }).click();
+  const home = page.getByRole("dialog", { name: "Level the base, then home" });
+  await Promise.all([
+    mountSocket.waitForEvent("framereceived", { predicate: ({ payload }) => {
+      const msg = JSON.parse(String(payload));
+      return msg.type === "ack" && msg.ok && msg.message === "Homing";
+    }, timeout: 10000 }),
+    home.getByRole("button", { name: "Home mount", exact: true }).click(),
+  ]);
+  await home.getByRole("status").getByText("Homed", { exact: true }).waitFor();
+  await home.getByRole("button", { name: "Continue", exact: true }).click();
+  const moves = page.getByRole("dialog", { name: "Calibration moves" });
   await page.waitForFunction(() => [...document.querySelectorAll(".tour-tag")].some((t) => t.textContent === "South, 45° up" && +t.style.opacity > 0.9), null, { timeout: 20000 });
   if (shots) await page.screenshot({ path: `${shots}/preflight-moves.png` });
-  await page.getByRole("button", { name: /^Step 7: Ready/ }).click();
+  for (const name of ["up (Alt +)", "right (Az +)"]) {
+    const arrow = moves.getByRole("button", { name, exact: true });
+    await arrow.scrollIntoViewIfNeeded();
+    const box = await arrow.boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(1400);
+    await page.mouse.up();
+  }
+  await moves.getByRole("button", { name: "Both axes moved as expected", exact: true }).click();
+  await moves.getByRole("button", { name: "East, 30° up", exact: true }).click();
+  await moves.getByText("1/3 reached", { exact: true }).waitFor({ timeout: 45000 });
+  await moves.getByRole("button", { name: "Continue", exact: true }).click();
+  const align = page.getByRole("dialog", { name: "Align on the stars" });
+  await align.getByRole("button", { name: "Start alignment" }).click();
+  await align.getByRole("button", { name: /^Go to / }).click();
+  await page.waitForFunction(() => /Tracking/.test(document.querySelector(".telemetry .mode")?.textContent || ""), null, { timeout: 45000 });
+  await align.getByRole("button", { name: /^Sync:/ }).click();
+  await align.getByText("Star 2 of 3", { exact: true }).waitFor();
+  await align.getByRole("button", { name: "Continue", exact: true }).click();
   const ready = page.getByRole("dialog", { name: "Clear for observing" });
   await ready.waitFor();
-  await ready.getByRole("button", { name: /^Connect\s*Checked/ }).waitFor();
+  await ready.getByRole("button", { name: /^Connect\s*In control/ }).waitFor();
+  await ready.getByRole("button", { name: /^Test moves\s*Direction checked · 1\/3 range stops/ }).waitFor();
+  await ready.getByRole("button", { name: /^Align\s*1 alignment point/ }).waitFor();
+  await ready.getByRole("button", { name: "E-STOP", exact: true }).click();
+  const stopped = page.getByRole("dialog", { name: "Review preflight" });
+  await stopped.getByText("E-STOP is active. Open Safety to reset it.").waitFor();
+  await stopped.getByRole("button", { name: /^Safety\s*E-STOP active/ }).click();
+  await safety.getByRole("button", { name: "Reset E-STOP" }).click();
+  await page.getByRole("button", { name: /^Step 7: Ready/ }).click();
   await ready.getByRole("switch").click(); // do not open at startup any more
   await ready.getByRole("button", { name: /Open the guided tour/ }).click();
   const guide = page.getByRole("complementary", { name: "Simulator setup guide" });

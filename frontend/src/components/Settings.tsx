@@ -275,7 +275,7 @@ function DisplayPage() {
 
 type Observer = NonNullable<ReturnType<typeof getState>["config"]>["config"]["observer"];
 
-function LocationPage({ obs, setObs }: { obs: Observer; setObs: (o: Observer) => void }) {
+export function LocationPage({ obs, setObs }: { obs: Observer; setObs: (o: Observer) => void }) {
   const ctl = useStore((s) => isController(s));
   const [locating, setLocating] = useState(false);
   const geo = () => {
