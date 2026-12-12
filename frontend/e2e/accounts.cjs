@@ -143,21 +143,32 @@ async function assertPhoneFooter(page) {
   const moves = page.getByRole("dialog", { name: "Calibration moves" });
   await moves.getByText("Check 1 of 4", { exact: true }).waitFor();
   if (shots) await page.screenshot({ path: `${shots}/preflight-moves.png` });
-  for (const name of ["up (Alt +)", "right (Az +)"]) {
+  await page.setViewportSize({ width: 375, height: 667 });
+  const card = moves.getByRole("region", { name: "Check both axes" });
+  for (const [name, axis] of [["up (Alt +)", "Altitude"], ["right (Az +)", "Azimuth"]]) {
     const arrow = moves.getByRole("button", { name, exact: true });
     await arrow.scrollIntoViewIfNeeded();
+    const height = (await card.boundingBox()).height;
     const box = await arrow.boundingBox();
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await page.mouse.down();
-    await page.waitForTimeout(1400);
-    await page.mouse.up();
+    try {
+      await card.locator(".tour-status.ok").filter({ hasText: axis }).waitFor({ timeout: 5000 });
+      if (await card.getByRole("button", { name: "Stop", exact: true }).count()) throw new Error("a Stop button appeared during a held arrow");
+      if (Math.abs((await card.boundingBox()).height - height) > 1) throw new Error("holding an arrow resized the calibration card");
+    } finally {
+      await page.mouse.up();
+    }
+    await page.waitForFunction(() => document.querySelector(".telemetry .mode")?.textContent?.trim() === "Idle");
   }
+  await page.setViewportSize({ width: 1440, height: 900 });
   await moves.getByRole("button", { name: "Both axes moved as expected", exact: true }).click();
   await moves.getByText("Check 2 of 4", { exact: true }).waitFor();
   const eastRing = moves.locator(".tt-stop button", { hasText: "East, 30° up" });
   const southRing = moves.locator(".tt-stop button", { hasText: "South, 45° up" });
   await eastRing.click();
   await moves.getByText("Moving to East, 30° up", { exact: true }).waitFor();
+  await moves.getByRole("button", { name: "Stop", exact: true }).waitFor();
   await southRing.and(moves.locator(".tt-stop button:disabled")).waitFor({ timeout: 5000 });
   await moves.getByText("1/3 reached", { exact: true }).waitFor({ timeout: 45000 });
   await moves.getByRole("button", { name: "South, 45° up", exact: true }).waitFor();

@@ -1,5 +1,7 @@
 # Progress
 
+Update on 2026-12-12 (`codex/preflight-flow`): holding a calibration arrow keeps the card the same size. Direction confirmation appears after release, and Stop is available for automatic slews and tracking.
+
 Update on 2026-12-12 (`codex/preflight-flow`): on narrow screens the 3D view fills the space above the station cards. Navigation stays alongside the cards at the bottom of the viewport, and long cards scroll independently.
 
 Update on 2026-12-12 (`codex/preflight-flow`): phone navigation now follows the cards, with a smaller E-STOP pill and a 44 px touch target. Site & time displays the observing time to the minute. Calibration runs through direction, cable range, tracking and backlash in order, with one active range stop at a time. Removed the curved calibration arrows and shortened the camera transitions.

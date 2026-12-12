@@ -1,5 +1,7 @@
 # Test results
 
+2026-12-12 press-and-hold calibration: the Chrome regression holds each arrow at 375 × 667, checks that the direction card stays the same size, and verifies that the simulator returns to Idle on release. The cable range check still offers Stop during the automatic slew.
+
 2026-12-12 narrow preflight layout: Chrome measured zero pixels below the footer at 488 × 916. At 375 × 667, an expanded connection card scrolled with Continue still visible. The preflight browser test checks the footer position at both sizes.
 
 2026-12-12 phone and calibration polish: the production build and Chrome preflight/accounts scenario passed. At 375 × 667 the test checks that Continue sits beneath the Connect cards, the E-STOP pill is smaller and the site clock displays minutes. It navigates all four calibration checks forward and backward, selects the first cable stop in 3D and verifies that the next stop appears after arrival. The scenario also completes the three-star alignment in the simulator.

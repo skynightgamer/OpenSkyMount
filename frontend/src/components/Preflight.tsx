@@ -473,7 +473,7 @@ function StepMoves({
   const mark = c.mark;
   const slewing = m?.mode === "slewing";
   const canMove = ctl && !blocked && !slewing && !requestingRange;
-  const canStop = choosing || requestingRange || slewing || m?.mode === "tracking" || m?.mode === "manual";
+  const canStop = choosing || requestingRange || slewing || m?.mode === "tracking";
   const target = trackingTarget && m?.target?.id === trackingTarget ? m.target : null;
   const tracking = m?.mode === "tracking" && !!target;
   const directionSeen = c.marks["moved-alt"] && c.marks["moved-az"];
@@ -494,12 +494,13 @@ function StepMoves({
     const position = m.position;
     if (m.mode !== "manual") {
       origin.current = position;
+      if (m.mode === "idle" && directionSeen) mark("direction-ready");
       return;
     }
     const start = origin.current ?? (origin.current = position);
     if (Math.abs(position.alt_axis - start.alt_axis) > 0.3) mark("moved-alt");
     if (azDiff(position.az_axis, start.az_axis) > 0.3) mark("moved-az");
-  }, [active, m, mark]);
+  }, [active, m, mark, directionSeen]);
   useEffect(() => {
     if (tracking) mark("tracking-seen");
   }, [tracking, mark]);
@@ -560,7 +561,7 @@ function StepMoves({
           <>
             <p>Hold <strong>↑</strong> to lift the tube. Hold <strong>→</strong> to turn it clockwise as viewed from above. Watch the mount as each axis moves.</p>
             {ctl && !blocked && <ManualPad enabled={canMove && !choosing} speed={speed} />}
-            {(directionSeen || c.marks.direction) && (
+            {(c.marks["direction-ready"] || c.marks.direction) && (
               <div className="tour-actions">
                 {c.marks.direction ? <Status ok>Direction confirmed</Status> : (
                   <button className="primary" onClick={() => { mark("direction"); onNext(); }}>Both axes moved as expected</button>
