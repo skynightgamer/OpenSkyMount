@@ -21,7 +21,7 @@ export const TOP_DOWN: Shot = { pos: [0, 26, 0.06], target: [0, 0.45, 0] };
 /** Shots by step id; "globe" puts the step on the Earth. */
 export const SHOTS: Record<string, Shot | "globe"> = {
   connect: { pos: [1.75, 1.3, 2.35], target: [0, 0.62, 0], spin: 0.5 },
-  safety: { pos: [1.7, 1.75, 1.95], target: [0, 0.68, 0] },
+  safety: { pos: [0.78, 1.06, 0.9], target: [0, 0.8, 0] },
   site: "globe",
   level: { pos: [-1.65, 1.6, 2.05], target: [0, 0.42, -0.3] },
   moves: { pos: [0.3, 3.15, -3.85], target: [0, 1.1, 0.3] },

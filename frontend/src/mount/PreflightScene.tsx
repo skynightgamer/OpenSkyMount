@@ -14,7 +14,7 @@ import { advanceMatrix, mulMV, type Mat3, type Vec3 } from "../sky/projection";
 import { getState, simNow, useStore } from "../store";
 import { ALT_HIGH, DUR, INTRO, SHOTS, TOP_DOWN, alignShot, clamp01, easeInOut, orbitLerp, toGlobeAt, toGroundAt, type Shot, type Vec } from "./choreo";
 import { buildGlobe, geoToVec } from "./globe";
-import { buildSwingZone } from "./swing";
+import { buildSwingPulse } from "./swing";
 import { PIVOT_HEIGHT, buildMountRig, buildPayload, disposeTree, enableShadows, groundTexture, materials } from "./MountView";
 
 const DEG = Math.PI / 180;
@@ -268,15 +268,37 @@ export default function PreflightScene(props: PreflightSceneProps) {
       overlays.push(ov);
       return ov;
     };
+    const setBase = (ov: Overlay, m: THREE.Material, base: number) => {
+      const r = ov.mats.find((x) => x.m === m);
+      if (r) r.base = base;
+    };
     const line = (opacity: number, color = 0xffffff) => new THREE.LineBasicMaterial({ color, transparent: true, opacity });
     const dashed = (opacity: number, dash = 0.05, gap = 0.035) => new THREE.LineDashedMaterial({ color: 0xffffff, transparent: true, opacity, dashSize: dash, gapSize: gap });
     const fill = (opacity: number, color = 0xffffff) => new THREE.MeshBasicMaterial({ color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false });
 
-    // Safety: the swing zone around the altitude axis, as far as the payload reaches (swing.ts).
-    const swing = buildSwingZone();
-    swing.dome.position.copy(pivot);
-    scene.add(swing.dome);
-    const ovSwing = overlay(["safety"], [swing.dome]);
+    // Safety: the swing zone, a dome around the altitude axis as far as the payload reaches.
+    const swing = new THREE.Group();
+    swing.position.copy(pivot);
+    const swingLine = line(0.28);
+    for (const e of [0, 30, 60]) {
+      const r = Math.cos(e * DEG);
+      const y = Math.sin(e * DEG);
+      swing.add(polyline(Array.from({ length: 97 }, (_, i) => new THREE.Vector3(r * Math.sin((i / 96) * 2 * Math.PI), y, -r * Math.cos((i / 96) * 2 * Math.PI))), swingLine));
+    }
+    for (const a of [0, 60, 120]) {
+      swing.add(polyline(Array.from({ length: 49 }, (_, i) => {
+        const t = (i / 48) * Math.PI;
+        return new THREE.Vector3(Math.cos(t) * Math.sin(a * DEG), Math.sin(t), -Math.cos(t) * Math.cos(a * DEG));
+      }), swingLine));
+    }
+    const swingFill = fill(0.035);
+    swing.add(new THREE.Mesh(new THREE.SphereGeometry(1, 48, 16, 0, Math.PI * 2, 0, Math.PI / 2), swingFill));
+    const swingRingMat = dashed(0.5);
+    const swingRing = polyline(Array.from({ length: 129 }, (_, i) => new THREE.Vector3(Math.sin((i / 128) * 2 * Math.PI), 0.006, -Math.cos((i / 128) * 2 * Math.PI))), swingRingMat);
+    const pulse = buildSwingPulse(); // swing.ts
+    swing.add(pulse.mesh);
+    scene.add(swing, swingRing);
+    const ovSwing = overlay(["safety"], [swing, swingRing]);
 
     // Level & home: the plane that must be level, and the home direction (north, tube level).
     const baseY = rig.azGroup.position.y;
@@ -601,7 +623,12 @@ export default function PreflightScene(props: PreflightSceneProps) {
           rim.color.set(e ? RED : 0xffffff);
           rim.intensity = e ? 3.2 : 0.7;
           key.intensity = e ? 1.3 : 2.1;
-          swing.setStopped(e);
+          pulse.setStopped(e);
+          swingLine.color.set(e ? RED : 0xffffff);
+          swingFill.color.set(e ? RED : 0xffffff);
+          swingRingMat.color.set(e ? RED : 0xffffff);
+          setBase(ovSwing, swingLine, e ? 0.6 : 0.28);
+          setBase(ovSwing, swingFill, e ? 0.08 : 0.035);
           wrap.classList.toggle("estop", e);
           dirty = true;
         }
@@ -662,7 +689,7 @@ export default function PreflightScene(props: PreflightSceneProps) {
     let lastDraw = 0;
     let disposed = false;
     const draw = (now: number) => {
-      swing.sync(reduced ? -1 : now);
+      pulse.sync(reduced ? -1 : now);
       renderer.clear();
       if (fade < 0.999) renderer.render(scene, cam);
       if (fade > 0.001) {
@@ -724,7 +751,7 @@ export default function PreflightScene(props: PreflightSceneProps) {
         }
       }
       if (moved && handHeld) busy = true;
-      // Slow ambient motion (the auto orbit, the pulse on the site, the pulse on the swing zone) is drawn at 30 frames per second.
+      // Slow ambient motion (the auto orbit, the pulses on the site and the swing dome) is drawn at 30 frames per second.
       const ambient = (moved && controls.autoRotate) || fade > 0.5 || (ovSwing.v > 0 && !reduced);
       if (!busy && !(ambient && now - lastDraw >= 1 / 30)) return;
       dirty = false;
@@ -752,7 +779,10 @@ export default function PreflightScene(props: PreflightSceneProps) {
         }
       });
       reach = r + 0.05;
-      swing.setRadius(reach);
+      swing.scale.setScalar(reach);
+      swingRing.scale.set(reach, 1, reach);
+      swingRingMat.dashSize = 0.05 / reach;
+      swingRingMat.gapSize = 0.035 / reach;
       dirty = true;
     };
     const setSite = (lat: number, lon: number, name: string) => {
