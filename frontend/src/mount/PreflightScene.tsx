@@ -14,7 +14,7 @@ import { advanceMatrix, mulMV, type Mat3, type Vec3 } from "../sky/projection";
 import { getState, simNow, useStore } from "../store";
 import { ALT_HIGH, DUR, INTRO, SHOTS, TOP_DOWN, alignShot, clamp01, easeInOut, orbitLerp, toGlobeAt, toGroundAt, type Shot, type Vec } from "./choreo";
 import { buildGlobe, geoToVec } from "./globe";
-import { BAND, buildSwingZone } from "./swing";
+import { buildSwingZone } from "./swing";
 import { PIVOT_HEIGHT, buildMountRig, buildPayload, disposeTree, enableShadows, groundTexture, materials } from "./MountView";
 
 const DEG = Math.PI / 180;
@@ -275,8 +275,8 @@ export default function PreflightScene(props: PreflightSceneProps) {
     // Safety: the swing zone around the altitude axis, as far as the payload reaches (swing.ts).
     const swing = buildSwingZone();
     swing.dome.position.copy(pivot);
-    scene.add(swing.dome, swing.ground);
-    const ovSwing = overlay(["safety"], [swing.dome, swing.ground]);
+    scene.add(swing.dome);
+    const ovSwing = overlay(["safety"], [swing.dome]);
 
     // Level & home: the plane that must be level, and the home direction (north, tube level).
     const baseY = rig.azGroup.position.y;
@@ -366,7 +366,6 @@ export default function PreflightScene(props: PreflightSceneProps) {
       if (span.textContent !== s) span.textContent = s;
     };
     let fade = 0;
-    tag("tt-dim", () => new THREE.Vector3(0.65, 0, 0.76).multiplyScalar(reach * BAND), () => ovSwing.v, false, "Keep clear");
     const homeTag = tag("", () => homeEnd.clone().add(new THREE.Vector3(0, 0.06, 0)), () => ovLevel.v);
     tag("tt-dim", () => new THREE.Vector3(-0.68, baseY, 0.68), () => ovLevel.v, false, "Level plane");
     const stopTags = live.current.stops.map((s, i) => {
@@ -590,7 +589,6 @@ export default function PreflightScene(props: PreflightSceneProps) {
           lastPose = pose;
           rig.azGroup.rotation.y = -azAxis * DEG;
           rig.altGroup.rotation.x = altAxis * DEG;
-          swing.setHeading(-azAxis * DEG);
           if (m.target) {
             target.copy(pivot).addScaledVector(dir(m.target.alt, m.target.az), 2.4);
             targetGeo.setFromPoints([pivot, target]);
@@ -726,7 +724,7 @@ export default function PreflightScene(props: PreflightSceneProps) {
         }
       }
       if (moved && handHeld) busy = true;
-      // Slow ambient motion (the auto orbit, the pulse on the site, the scan on the swing zone) is drawn at 30 frames per second.
+      // Slow ambient motion (the auto orbit, the pulse on the site, the pulse on the swing zone) is drawn at 30 frames per second.
       const ambient = (moved && controls.autoRotate) || fade > 0.5 || (ovSwing.v > 0 && !reduced);
       if (!busy && !(ambient && now - lastDraw >= 1 / 30)) return;
       dirty = false;
