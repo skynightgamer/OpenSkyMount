@@ -185,19 +185,23 @@ function StepConnect(c: Ctx) {
             <dd>{caps?.firmware ?? "—"}</dd>
           </div>
         </dl>
-        <div className="pass-tear" aria-hidden="true" />
-        <div className="pass-row">
-          <span>
-            <span className="pass-label">Control</span>
-            <span className="pass-ctl">{ctl ? "This device drives the mount" : other ? `${other} drives the mount` : !allowed ? "View only (observer account)" : online && driver?.connected ? "Continue to take control" : "Waiting for the mount"}</span>
-          </span>
-          {allowed && other && online && driver?.connected && (
-            <button onClick={() => confirm(`Take control from ${other}?`) && requestControl(true)}>
-              Take over
-            </button>
-          )}
-          {ctl && <Status ok>You</Status>}
-        </div>
+        {/* Continue takes free control by itself, so this only shows when there is something to say or do. */}
+        {(other || !allowed) && (
+          <>
+            <div className="pass-tear" aria-hidden="true" />
+            <div className="pass-row">
+              <span>
+                <span className="pass-label">Control</span>
+                <span className="pass-ctl">{other ? `${other} drives the mount` : "View only (observer account)"}</span>
+              </span>
+              {allowed && online && driver?.connected && (
+                <button onClick={() => confirm(`Take control from ${other}?`) && requestControl(true)}>
+                  Take over
+                </button>
+              )}
+            </div>
+          </>
+        )}
       </div>
       <details className="tour-more">
         <summary>Connect a different mount</summary>
@@ -349,7 +353,7 @@ function StepSite() {
       )}
       {draft ? (
         <form className="tour-card tour-location" onSubmit={(e) => { e.preventDefault(); void save(draft); }}>
-          <LocationPage obs={draft} setObs={setDraft} showGeolocation={false} />
+          <LocationPage obs={draft} setObs={setDraft} showGeolocation={false} hints={false} />
           <div className="tour-actions">
             <button type="submit" className="primary" disabled={!ctl || !!busy}>{busy === "saving" ? "Saving…" : "Save location"}</button>
             <button type="button" disabled={!!busy} onClick={() => { setDraft(null); setNotice(null); }}>Cancel</button>

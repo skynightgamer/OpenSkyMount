@@ -1,5 +1,7 @@
 # Next tasks (ordered)
 
+000000. Choose a preflight icon style (custom instrument pictograms, numbered checklist or Phosphor) and apply it. Fix `frontend/e2e/planning.cjs`: it times out at line 34 (setting the clock to 2026-11-01 21:00), also without the 2026-12-15 changes. Check the swing zone's scan (30 frames/s on the Safety step) on a phone.
+
 00000. Night sky follow-ups: decide whether a non-commercial asset (the Gaia-based Milky Way map, D63) is acceptable; measure map redraw time on a phone now that more stars are drawn.
 
 0000. Preflight follow-ups: try the sequential calibration and one-star-at-a-time alignment with first-time and returning

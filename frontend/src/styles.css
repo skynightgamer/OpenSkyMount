@@ -146,7 +146,7 @@ input[type="range"] { accent-color: #fff; }
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%238e8e93' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='M15.5 15.5 20 20'/%3E%3C/svg%3E");
 }
 .hits {
-  position: absolute; z-index: 10; left: 14px; right: 14px; top: 56px; list-style: none; margin: 0; padding: 6px;
+  position: absolute; z-index: 10; left: 14px; right: 14px; top: 60px; list-style: none; margin: 0; padding: 6px;
   background: rgb(28 28 30 / 0.86); border: 1px solid rgb(255 255 255 / 0.08); border-radius: 16px; box-shadow: 0 20px 50px rgb(0 0 0 / 0.6);
   -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
 }
@@ -514,7 +514,7 @@ input.switch:disabled { opacity: 0.45; cursor: default; }
 .tonight-toggle { display: inline-flex; align-items: center; gap: 6px; flex: 0 0 auto; min-height: 38px; padding: 0 14px; white-space: nowrap; }
 /* Floats over the sky map (like the search hits), so it costs no map height while closed or open. */
 .tonight-pop {
-  position: absolute; z-index: 10; left: 14px; right: 14px; top: 50px; max-height: min(calc(100% - 62px), 420px); padding: 10px 12px;
+  position: absolute; z-index: 10; left: 14px; right: 14px; top: 60px; max-height: min(calc(100% - 72px), 420px); padding: 10px 12px;
   display: flex; flex-direction: column; background: rgb(28 28 30 / 0.88); border: 1px solid rgb(255 255 255 / 0.08); border-radius: 20px; box-shadow: 0 20px 50px rgb(0 0 0 / 0.6);
   -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
 }

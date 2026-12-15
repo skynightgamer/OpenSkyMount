@@ -1,5 +1,7 @@
 # Progress
 
+Update on 2026-12-15 (`fix/preflight-polish`): preflight Connect shows the Control row only when another client drives the mount or the account is view only. The Safety step's swing zone is a glass dome with a graticule, a rising scan, a hatched keep-clear band and motion arcs (`mount/swing.ts`), seen from further back; it turns red on E-STOP. Removed the explanatory lines from the preflight's observer location card (Settings keeps them). The “Best tonight” and search popovers now open below the search row. Preflight icons are unchanged, pending a choice of style.
+
 Update on 2026-12-12 (`codex/preflight-flow`): the 3D view's lines match the sky map (D65): white payload axis, faint dashed target, both green while tracking, legend included.
 
 Update on 2026-12-12 (`codex/preflight-flow`): sky-map markers follow the app's monochrome look (D64). One white ring and name pill for the selection, a turning tick ruler around the target while slewing and a solid green ring while tracking, no ripple or pulse, and a neutral horizon, compass, trail and slew path.

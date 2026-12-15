@@ -1,5 +1,7 @@
 # Test results
 
+2026-12-15 preflight polish: `scripts/test.sh` passed (205 backend, 8 skipped, 120 frontend). Smoke, auth, features and accounts browser E2E passed (Playwright 1.48, chromium-1140). `planning.cjs` timed out at line 34, with and without the changes. Connect, Safety (including E-STOP red), the location form and the “Best tonight” popover checked by screenshot in the simulator; phone and frame rate not checked.
+
 2026-12-12 3D view lines: `scripts/test.sh` and all five browser E2E scripts passed. In the simulator, the canvas pixels read `#7fdc9f` while tracking.
 
 2026-12-12 sky-map markers: `scripts/test.sh` and all five browser E2E scripts passed (Playwright 1.63 with chromium-1140). Selection, slewing and tracking checked by screenshot in the simulator. The day sky and a phone screen were not checked.

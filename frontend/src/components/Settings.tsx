@@ -275,7 +275,7 @@ function DisplayPage() {
 
 type Observer = NonNullable<ReturnType<typeof getState>["config"]>["config"]["observer"];
 
-export function LocationPage({ obs, setObs, showGeolocation = true }: { obs: Observer; setObs: (o: Observer) => void; showGeolocation?: boolean }) {
+export function LocationPage({ obs, setObs, showGeolocation = true, hints = true }: { obs: Observer; setObs: (o: Observer) => void; showGeolocation?: boolean; hints?: boolean }) {
   const ctl = useStore((s) => isController(s));
   const [locating, setLocating] = useState(false);
   const geo = () => {
@@ -294,11 +294,11 @@ export function LocationPage({ obs, setObs, showGeolocation = true }: { obs: Obs
     );
   };
   return (
-    <Group title="Observer location" desc="Every position, rise and set time is computed for this site.">
+    <Group title="Observer location" desc={hints ? "Every position, rise and set time is computed for this site." : undefined}>
       <Row label="Name">{(id) => <input id={id} value={obs.name} disabled={!ctl} onChange={(e) => setObs({ ...obs, name: e.target.value })} />}</Row>
-      <NumRow label="Latitude" hint="North positive, south negative" unit="°" step={0.0001} value={obs.latitude} disabled={!ctl} onChange={(v) => setObs({ ...obs, latitude: v })} />
-      <NumRow label="Longitude" hint="East positive, west negative" unit="°" step={0.0001} value={obs.longitude} disabled={!ctl} onChange={(v) => setObs({ ...obs, longitude: v })} />
-      <NumRow label="Elevation" hint="Above sea level" unit="m" step={1} value={obs.elevation_m} disabled={!ctl} onChange={(v) => setObs({ ...obs, elevation_m: v })} />
+      <NumRow label="Latitude" hint={hints ? "North positive, south negative" : undefined} unit="°" step={0.0001} value={obs.latitude} disabled={!ctl} onChange={(v) => setObs({ ...obs, latitude: v })} />
+      <NumRow label="Longitude" hint={hints ? "East positive, west negative" : undefined} unit="°" step={0.0001} value={obs.longitude} disabled={!ctl} onChange={(v) => setObs({ ...obs, longitude: v })} />
+      <NumRow label="Elevation" hint={hints ? "Above sea level" : undefined} unit="m" step={1} value={obs.elevation_m} disabled={!ctl} onChange={(v) => setObs({ ...obs, elevation_m: v })} />
       {showGeolocation && <div className="set-actions">
         <button type="button" onClick={geo} disabled={!ctl || locating}>
           <Icon name="pin" size={14} /> {locating ? "Locating…" : "Use this device's location"}

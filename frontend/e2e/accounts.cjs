@@ -66,7 +66,7 @@ async function assertPhoneFooter(page) {
     throw new Error("preflight lets the workspace show through when it first appears");
   }
   if (await tour.locator(".tour-ruler").count()) throw new Error("the footer still has a progress ruler");
-  await tour.getByText("Continue to take control").waitFor();
+  await tour.getByText("Connected", { exact: true }).waitFor();
   if (shots) await page.screenshot({ path: `${shots}/preflight.png` });
   await tour.getByRole("button", { name: "Continue", exact: true }).click();
   const safety = page.getByRole("dialog", { name: "Know how to stop" });
@@ -122,7 +122,7 @@ async function assertPhoneFooter(page) {
   // It comes back on the next visit.
   await page.reload();
   const again = page.getByRole("dialog", { name: "Connect your telescope" });
-  await again.getByText("Continue to take control").waitFor();
+  await again.getByText("Connected", { exact: true }).waitFor();
   await again.getByRole("button", { name: "Continue", exact: true }).click();
   // The 3D stage (D61): the live mount, then the zoom out to the Earth with the site pinned on it, then the range
   // stops in the sky on the test moves.
